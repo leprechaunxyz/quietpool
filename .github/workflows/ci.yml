@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: quietpool-ci-${{ github.ref }}
@@ -27,6 +27,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Generate lockfile for the pinned SDK dependency
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
       - name: Compile contracts
@@ -35,5 +37,20 @@ jobs:
         run: npm test
       - name: Typecheck application and tests
         run: npm run typecheck
+      - name: Test Zama BSC Testnet relayer without a wallet
+        run: npm run check:zama-relayer
       - name: Build mobile web app
         run: npm run build
+
+      - name: Commit generated package lock
+        if: github.event_name == 'push' && github.ref != 'refs/heads/main'
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "package-lock.json is already current"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "Lock official Zama FHE SDK dependencies"
+          git push
