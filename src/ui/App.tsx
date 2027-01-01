@@ -294,24 +294,20 @@ export default function App() {
   }
 
   async function approveConfidentialToken() {
-    if (!wallet || !fheSdk || !contractReady || busy) return;
+    if (!wallet || !contractReady || busy) return;
     setBusy(true);
     try {
       const browser = new BrowserProvider(wallet.provider);
       const signer = await browser.getSigner();
       const token = new Contract(TOKEN, ConfidentialTokenArtifact.abi, signer);
-      const encryptedAllowance = await fheSdk.encrypt({
-        values: [{ value: 1n, type: "euint64" }],
-        contractAddress: TOKEN,
-        userAddress: wallet.address
-      });
       const setOperatorFragment = ConfidentialTokenArtifact.abi.find((item: any) => item.type === "function" && item.name === "setOperator");
-      if (!setOperatorFragment) throw new Error("setOperator is missing from the compiled confidential-token ABI.");
+      if (!setOperatorFragment) throw new Error("setOperator is missing from the compiled ERC-7984 token ABI.");
       const setOperator = token.getFunction(setOperatorFragment.name);
-      const expiry = BigInt(Math.floor(Date.now() / 1000) + 365 * 86400);
-      const approvalRequest = await setOperator.populateTransaction(sharedAddress, expiry, encryptedAllowance.encryptedValues[0], encryptedAllowance.inputProof);
+      const latestBlock = await browser.getBlock("latest");
+      if (!latestBlock) throw new Error("Could not read the latest BNB block timestamp.");
+      const expiry = BigInt(latestBlock.timestamp + 365 * 86400);
+      const approvalRequest = await setOperator.populateTransaction(sharedAddress, expiry);
       const tx = await sendEstimatedTransaction(browser, signer, approvalRequest, "Confidential-token approval");
-      setNotice("Confidential-token approval submitted. Waiting for confirmation…");
       await tx.wait();
       setNotice("QuietPool approved for confidential USDC. You can now contribute.");
     } catch (error: any) {
@@ -523,7 +519,7 @@ export default function App() {
           <input inputMode="decimal" placeholder="e.g. 25" value={amount} onChange={e => setAmount(e.target.value)} />
         </label>
         <button className="secondary full" onClick={wrapUnderlying} disabled={busy || !contractReady || !/^\d+(\.\d{1,6})?$/.test(amount) || Number(amount) <= 0}>Wrap amount into confidential USDC</button>
-        <button className="secondary full" onClick={approveConfidentialToken} disabled={busy || !fheSdk || !contractReady}>Approve QuietPool</button>
+        <button className="secondary full" onClick={approveConfidentialToken} disabled={busy || !contractReady}>Approve QuietPool</button>
         <button className="primary full" onClick={contribute} disabled={busy || !fheSdk || !/^\d+(\.\d{1,6})?$/.test(amount) || Number(amount) <= 0}>Encrypt & contribute</button>
         <button className="secondary full" onClick={decryptMyContribution} disabled={busy || !fheSdk}>Decrypt my contribution (private)</button>
         {myContribution !== null && <p className="status">Your decrypted contribution: {myContribution} USDC</p>}
