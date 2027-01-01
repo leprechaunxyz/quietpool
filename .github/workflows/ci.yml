@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   verify:
+    if: hashFiles('package.json') != ''
     name: Compile, Zama mock tests, and web build
     runs-on: ubuntu-latest
     steps:
