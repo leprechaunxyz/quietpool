@@ -33,8 +33,8 @@ contract MockConfidentialToken is ZamaMultiChainConfig {
         FHE.allow(balances[to], to);
     }
 
-    function setOperator(address operator, uint48, externalEuint64, bytes calldata) external {
-        operators[msg.sender][operator] = true;
+    function setOperator(address operator, uint48 until) external {
+        operators[msg.sender][operator] = until >= block.timestamp;
     }
 
     function mint(address to, externalEuint64 amount, bytes calldata proof) external {
