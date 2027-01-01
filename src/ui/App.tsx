@@ -205,7 +205,7 @@ export default function App() {
       setScreen("create");
       setNotice("Shared QuietPool deployment verified against this compiled build. All visitors derive the same shared address.");
     } catch (error: any) {
-      setNotice(error?.shortMessage || error?.message || "Shared contract deployment failed.");
+      setNotice(transactionError(error, "Shared contract deployment failed. Check the network, gas balance and deployment proxy."));
     } finally { setBusy(false); }
   }
 
@@ -223,7 +223,8 @@ export default function App() {
       const latestBlock = await browser.getBlock("latest");
       if (!latestBlock) throw new Error("Could not read the latest BNB block timestamp.");
       const deadline = BigInt(latestBlock.timestamp + Number(days) * 86400);
-      const createRequest = await contract.getFunction(createFragment.name).populateTransaction(targetUnits, deadline);\n      const tx = await sendEstimatedTransaction(browser, signer, createRequest, "Collection creation");
+      const createRequest = await contract.getFunction(createFragment.name).populateTransaction(targetUnits, deadline);
+      const tx = await sendEstimatedTransaction(browser, signer, createRequest, "Collection creation");
       setNotice("Collection transaction submitted. Waiting for confirmation…");
       const receipt = await tx.wait();
       const eventFragment = artifact.abi.find((item: any) => item.type === "event" && item.name === "CollectionCreated");
@@ -245,7 +246,7 @@ export default function App() {
       setScreen("collection");
       setNotice("Collection created on BNB Testnet.");
     } catch (error: any) {
-      setNotice(error?.shortMessage || error?.message || "Collection creation failed.");
+      setNotice(transactionError(error, "Collection creation failed. No collection was created."));
     } finally { setBusy(false); }
   }
 
@@ -265,12 +266,13 @@ export default function App() {
       if (!setOperatorFragment) throw new Error("setOperator is missing from the compiled confidential-token ABI.");
       const setOperator = token.getFunction(setOperatorFragment.name);
       const expiry = BigInt(Math.floor(Date.now() / 1000) + 365 * 86400);
-      const approvalRequest = await setOperator.populateTransaction(sharedAddress, expiry, encryptedAllowance.encryptedValues[0], encryptedAllowance.inputProof);\n      const tx = await sendEstimatedTransaction(browser, signer, approvalRequest, "Confidential-token approval");
+      const approvalRequest = await setOperator.populateTransaction(sharedAddress, expiry, encryptedAllowance.encryptedValues[0], encryptedAllowance.inputProof);
+      const tx = await sendEstimatedTransaction(browser, signer, approvalRequest, "Confidential-token approval");
       setNotice("Confidential-token approval submitted. Waiting for confirmation…");
       await tx.wait();
       setNotice("Confidential token approved for QuietPool. You can now contribute.");
     } catch (error: any) {
-      setNotice(error?.shortMessage || error?.message || "Confidential-token approval failed.");
+      setNotice(transactionError(error, "Confidential-token approval failed. Your contribution has not been submitted."));
     } finally { setBusy(false); }
   }
 
@@ -288,14 +290,15 @@ export default function App() {
       });
       const fragment = artifact.abi.find((item: any) => item.type === "function" && item.name === "contribute");
       if (!fragment) throw new Error("contribute is missing from the compiled QuietPool ABI.");
-      const contributionRequest = await contract.getFunction(fragment.name).populateTransaction(BigInt(collectionId), encrypted.encryptedValues[0], encrypted.inputProof);\n      const tx = await sendEstimatedTransaction(browser, signer, contributionRequest, "Encrypted contribution");
+      const contributionRequest = await contract.getFunction(fragment.name).populateTransaction(BigInt(collectionId), encrypted.encryptedValues[0], encrypted.inputProof);
+      const tx = await sendEstimatedTransaction(browser, signer, contributionRequest, "Encrypted contribution");
       setNotice("Encrypted contribution submitted. The amount and aggregate remain encrypted.");
       await tx.wait();
       setAmount("");
       setMyContribution(null);
       setNotice("Encrypted contribution confirmed on BNB Testnet.");
     } catch (error: any) {
-      setNotice(error?.shortMessage || error?.message || "Encrypted contribution failed.");
+      setNotice(transactionError(error, "Encrypted contribution failed. No contribution was recorded."));
     } finally { setBusy(false); }
   }
 
@@ -326,7 +329,8 @@ export default function App() {
       const signer = await browser.getSigner();
       const contract = new Contract(sharedAddress, artifact.abi, signer);
       const finalizeFragment = artifact.abi.find((item: any) => item.type === "function" && item.name === "finalize");
-      const finalizeRequest = await contract.getFunction(finalizeFragment.name).populateTransaction(BigInt(collectionId));\n      const finalizeTx = await sendEstimatedTransaction(browser, signer, finalizeRequest, "Collection finalization");
+      const finalizeRequest = await contract.getFunction(finalizeFragment.name).populateTransaction(BigInt(collectionId));
+      const finalizeTx = await sendEstimatedTransaction(browser, signer, finalizeRequest, "Collection finalization");
       setNotice("Finalization requested. Waiting for encrypted outcome computation…");
       await finalizeTx.wait();
       const handleFragment = artifact.abi.find((item: any) => item.type === "function" && item.name === "getSuccessHandle");
@@ -344,7 +348,7 @@ export default function App() {
       setOutcome(clear ? "TARGET_MET" : "TARGET_NOT_MET");
       setNotice("Outcome publicly revealed and verified on-chain with Zama's decryption proof.");
     } catch (error: any) {
-      setNotice(error?.shortMessage || error?.message || "Finalization or public reveal failed.");
+      setNotice(transactionError(error, "Finalization or public reveal failed. The collection state has not been confirmed."));
     } finally { setBusy(false); }
   }
 
@@ -356,10 +360,11 @@ export default function App() {
       const signer = await browser.getSigner();
       const contract = new Contract(sharedAddress, artifact.abi, signer);
       const fragment = artifact.abi.find((item: any) => item.type === "function" && item.name === "withdraw");
-      const txRequest = await contract.getFunction(fragment.name).populateTransaction(BigInt(collectionId));\n      const tx = await sendEstimatedTransaction(browser, signer, txRequest, "Collection settlement");
+      const txRequest = await contract.getFunction(fragment.name).populateTransaction(BigInt(collectionId));
+      const tx = await sendEstimatedTransaction(browser, signer, txRequest, "Collection settlement");
       await tx.wait();
       setNotice("Collection total withdrawn by the organiser.");
-    } catch (error: any) { setNotice(error?.shortMessage || error?.message || "Withdrawal failed."); }
+    } catch (error: any) { setNotice(transactionError(error, "Withdrawal failed. The collection funds were not withdrawn.")); }
     finally { setBusy(false); }
   }
 
@@ -371,10 +376,11 @@ export default function App() {
       const signer = await browser.getSigner();
       const contract = new Contract(sharedAddress, artifact.abi, signer);
       const fragment = artifact.abi.find((item: any) => item.type === "function" && item.name === "claimRefund");
-      const tx = await contract.getFunction(fragment.name)(BigInt(collectionId));
+      const refundRequest = await contract.getFunction(fragment.name).populateTransaction(BigInt(collectionId));
+      const tx = await sendEstimatedTransaction(browser, signer, refundRequest, "Contributor refund");
       await tx.wait();
       setNotice("Your confidential contribution refund has been claimed.");
-    } catch (error: any) { setNotice(error?.shortMessage || error?.message || "Refund claim failed."); }
+    } catch (error: any) { setNotice(transactionError(error, "Refund claim failed. Your refund has not been confirmed.")); }
     finally { setBusy(false); }
   }
 
