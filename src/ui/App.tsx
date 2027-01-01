@@ -6,11 +6,17 @@ import {
 import EthereumProvider from "@walletconnect/ethereum-provider";
 import QuietPoolArtifact from "../../artifacts/contracts/QuietPool.sol/QuietPool.json";
 import ConfidentialTokenArtifact from "../../artifacts/contracts/mocks/MockConfidentialToken.sol/MockConfidentialToken.json";
+import { createFheAdapter } from "../fhe/adapter";
 
-const CHAIN_ID = 97;
-const RPC = "https://data-seed-prebsc-1-s1.bnbchain.org:8545";
-const TOKEN = "0xbD875FBC6048461f703691793049Da082CeF9e78";
-const CREATE2_DEPLOYER = "0x4e59b44847b379578588920cA78FbF26c0B4956C";
+const E2E_MODE = import.meta.env.MODE === "e2e";
+const CHAIN_ID = E2E_MODE ? 31337 : 97;
+const RPC = E2E_MODE ? "http://127.0.0.1:4174/__test/rpc" : "https://data-seed-prebsc-1-s1.bnbchain.org:8545";
+const TOKEN = E2E_MODE
+  ? import.meta.env.VITE_QUIETPOOL_TEST_TOKEN
+  : "0xbD875FBC6048461f703691793049Da082CeF9e78";
+const CREATE2_DEPLOYER = E2E_MODE
+  ? import.meta.env.VITE_QUIETPOOL_TEST_CREATE2_DEPLOYER
+  : "0x4e59b44847b379578588920cA78FbF26c0B4956C";
 const DEPLOYMENT_SALT = keccak256(toUtf8Bytes("quietpool-bsc-testnet-shared-collection-v1"));
 const PROJECT_ID = "4c2bb4a1a3c984e84bd86d1ef0c155f8";
 
@@ -75,18 +81,8 @@ export default function App() {
   }
 
   async function configureFheSdk(provider: any) {
-    const [ethersAdapter, coreSdk, webRelayer, chainPresets] = await Promise.all([
-      import("@zama-fhe/sdk/ethers"),
-      import("@zama-fhe/sdk"),
-      import("@zama-fhe/sdk/web"),
-      import("@zama-fhe/sdk/chains")
-    ]);
     fheSdk?.terminate?.();
-    const nextSdk = new coreSdk.ZamaSDK(ethersAdapter.createConfig({
-      chains: [chainPresets.bscTestnet],
-      ethereum: provider,
-      relayers: { [chainPresets.bscTestnet.id]: webRelayer.web() }
-    }));
+    const nextSdk = await createFheAdapter(provider);
     setFheSdk(nextSdk);
     return nextSdk;
   }
