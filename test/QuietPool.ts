@@ -11,9 +11,7 @@ async function fixture() {
   const [organiser, alice, bob, carol, dave] = await viem.getWalletClients();
   const token = await viem.deployContract("MockConfidentialToken");
   const deadline = Math.floor(Date.now() / 1000) + DAY;
-  const pool = await viem.deployContract("QuietPool", {
-    args: [token.address, 300n, BigInt(deadline)]
-  });
+  const pool = await viem.deployContract("QuietPool", [token.address, 300n, BigInt(deadline)]);
 
   async function mintAndApprove(user: typeof alice, amount: bigint) {
     const encrypted = await fhevm.helpers.encryptUint64({
@@ -48,10 +46,10 @@ void describe("QuietPool — Zama FHEVM mock", async function () {
     const { viem, token } = await fixture();
     const now = Math.floor(Date.now() / 1000);
     await assert.rejects(
-      viem.deployContract("QuietPool", { args: [token.address, 0n, BigInt(now + DAY)] })
+      viem.deployContract("QuietPool", [token.address, 0n, BigInt(now + DAY)])
     );
     await assert.rejects(
-      viem.deployContract("QuietPool", { args: [token.address, 1n, BigInt(now - 1)] })
+      viem.deployContract("QuietPool", [token.address, 1n, BigInt(now - 1)])
     );
   });
 
