@@ -1,20 +1,22 @@
-# QuietPool — X thread
+# QuietPool — X thread (status-accurate)
 
-**1/** Group collections can expose more than a group needs to know. QuietPool explores a more private way to collect toward a shared goal on BNB Chain.
+**1/** Group collections can expose more than a group needs to know. QuietPool explores private group funding on BNB Chain with Zama FHEVM.
 
-**2/** The organiser sets a public target and deadline. Members' contribution amounts and the running total are designed to stay encrypted using Zama FHEVM.
+**2/** One shared contract holds many collections. Each collection has its own organiser, target, deadline, contributions, result, withdrawal and refunds.
 
-**3/** After the deadline, the intended public result is deliberately simple: TARGET_MET or TARGET_NOT_MET.
+**3/** Individual contribution amounts and the running total are designed to stay encrypted. The target and deadline remain public.
 
-**4/** Success requires reaching the target and receiving at least three positive contributions from distinct wallet addresses. Addresses do not prove distinct human identities.
+**4/** After the deadline, the public reveal is limited to TARGET_MET or TARGET_NOT_MET.
 
-**5/** If successful, the organiser can withdraw the encrypted aggregate. If unsuccessful, eligible contributors can claim refunds. The organiser may learn the aggregate through the balance they receive.
+**5/** Success requires reaching the target and at least three positive contributions from distinct wallet addresses. Addresses do not prove distinct human identities.
 
-**6/** The contract suite currently passes 12 automated tests using Zama's FHEVM mock environment, and the frontend production build passes in GitHub Actions.
+**6/** The updated shared-contract suite passes 13 automated tests in Zama's FHEVM mock environment, including collection isolation, settlement conditions, proof verification, withdrawal and refunds.
 
-**7/** Important qualification: this is mock-FHE testing. QuietPool has **not yet been tested with real wallets, live BNB Testnet transactions, or the production Zama relayer/KMS**. Contract deployment verification and the real-wallet collection flow are still unfinished.
+**7/** The frontend now derives its shared deployment address from the compiled build artifact and only unlocks Create after runtime bytecode verification. The mobile flow is being reshaped into one guided step per screen.
 
-**8/** We are sharing the work and test evidence transparently rather than presenting mock results as live-network proof.
+**8/** Important qualification: these are mock-FHE contract tests. QuietPool has **not yet been tested with real wallets, live BNB Testnet transactions or the production Zama relayer/KMS**. The browser FHE contribution/reveal/settlement flow and its local-chain browser test are still unfinished.
 
-CI run: https://github.com/leprechaunxyz/quietpool/actions/runs/53117119262
+**9/** We are keeping the status explicit: mock test evidence is not live-network proof.
+
+Mock contract CI: https://github.com/leprechaunxyz/quietpool/actions/runs/53123921307
 Repository: https://github.com/leprechaunxyz/quietpool
