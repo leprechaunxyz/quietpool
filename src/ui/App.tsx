@@ -212,9 +212,9 @@ export default function App() {
         contractAddress: TOKEN,
         userAddress: wallet.address
       });
-      const setOperator = token.getFunction(
-        ConfidentialTokenArtifact.abi.find((item: any) => item.type === "function" && item.name === "setOperator").name
-      );
+      const setOperatorFragment = ConfidentialTokenArtifact.abi.find((item: any) => item.type === "function" && item.name === "setOperator");
+      if (!setOperatorFragment) throw new Error("setOperator is missing from the compiled confidential-token ABI.");
+      const setOperator = token.getFunction(setOperatorFragment.name);
       const expiry = BigInt(Math.floor(Date.now() / 1000) + 365 * 86400);
       const tx = await setOperator(sharedAddress, expiry, encryptedAllowance.encryptedValues[0], encryptedAllowance.inputProof);
       setNotice("Confidential-token approval submitted. Waiting for confirmation…");
