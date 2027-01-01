@@ -42,11 +42,6 @@ jobs:
         env:
           VITE_BASE_PATH: /quietpool/
         run: node scripts/pages-smoke.mjs
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
-
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
@@ -54,3 +49,7 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Verify the published GitHub Pages URL in headless Chromium
+        env:
+          PUBLISHED_URL: https://leprechaunxyz.github.io/quietpool/
+        run: node scripts/pages-live-smoke.mjs
