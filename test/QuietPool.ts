@@ -81,7 +81,8 @@ void describe("QuietPool shared multi-collection contract — Zama FHEVM mock", 
     assert.equal(ca[0].toLowerCase(), f.organiser.account.address.toLowerCase());
     assert.equal(ca[1], 300n);
     assert.equal(cb[1], 900n);
-    assert.notEqual(ca[2], cb[2]);
+    assert.equal(ca[2], BigInt(a.deadline));
+    assert.equal(cb[2], BigInt(b.deadline));
   });
 
   void it("isolates contributions and positive-contributor counts between collections", async function () {
