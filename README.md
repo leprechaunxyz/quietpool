@@ -1,48 +1,61 @@
 # QuietPool
 
-QuietPool is an experimental private group-collection dApp concept for BNB Chain using Zama FHEVM. An organiser sets a public target and deadline; members contribute encrypted amounts. After the deadline, the intended public result is only whether the target was met.
+QuietPool is an experimental private group-collection dApp for BNB Chain using Zama FHEVM. A single shared contract stores many independent collections. Each collection has its own organiser, public target, deadline, encrypted contributions and total, result, withdrawal and refunds.
 
-> **Current status (1 January 2027):** The contract suite and frontend production build pass in GitHub Actions using Zama's FHEVM mock environment. This is **mock-FHE testing only**. The app has **not yet been tested with real wallets, real BNB Testnet transactions, or the production Zama relayer/KMS**. Do not treat this as production-ready or use real funds.
+> **Status (1 January 2027):** The shared multi-collection Solidity contract compiles and its 13-test suite passes in the Zama FHEVM mock environment. The frontend build is being revalidated after the guided setup/deployment changes. This is **mock-FHE testing only**: QuietPool has **not yet been tested with real wallets, live BNB Testnet transactions, or the production Zama relayer/KMS**. The browser end-to-end journey is not yet implemented. Do not use real funds.
 
 ## Product rules
 
-- The organiser sets a public target and deadline.
-- Individual contribution amounts and the running total are intended to remain encrypted.
-- Contributions close at the deadline.
-- After the deadline, the intended public reveal is `TARGET_MET` or `TARGET_NOT_MET`.
-- Success requires both the target and at least three positive contributions from distinct wallet addresses. Wallet addresses do not prove distinct human identities.
-- On success, only the organiser can withdraw the encrypted aggregate. The organiser may learn the aggregate through their received balance.
-- If the target is missed or fewer than three positive contributing addresses participate, contributors can claim their own refunds.
-- Withdrawals and refunds are unavailable before finalization; claims cannot be repeated.
-- Target and deadline are immutable after deployment.
+- One shared contract deployment holds many collections.
+- Each collection has its own organiser, target, deadline, encrypted total, positive contributor count, outcome, withdrawal state and refund state.
+- Individual contribution amounts and the running total remain encrypted in the contract flow.
+- Contributions close at that collection's deadline.
+- After the deadline, the public reveal is only `TARGET_MET` or `TARGET_NOT_MET`.
+- Success requires reaching the target and at least three positive contributions from distinct wallet addresses. Wallet addresses do not prove distinct human identities.
+- On success, that collection's organiser can withdraw its encrypted aggregate.
+- If the target is missed or fewer than three positive contributing addresses participate, contributors to that collection can claim refunds.
+- Collections are isolated: contributions, outcomes, withdrawals and refunds are keyed by collection ID.
 
-## Test status
+## Contract and tests
 
-The latest verified GitHub Actions run is [#53117119262](https://github.com/leprechaunxyz/quietpool/actions/runs/53117119262), on commit `9a516182e3a454d368c8029997a9f14ea4e3dcda`.
+The shared contract is `contracts/QuietPool.sol`. It exposes collection creation, per-collection contribution, finalization, public-decryption proof verification, organiser withdrawal and contributor refunds.
 
-It passed:
-- Solidity contract compilation.
-- 12 automated tests in the Zama FHEVM mock environment.
-- Vite frontend production build.
+The updated suite covers:
+- Multiple collections in one deployment with independent target/deadline settings.
+- Contribution and state isolation between collections.
+- Deadline enforcement and pre-finalization restrictions.
+- The three-positive-wallet and target conditions.
+- Successful withdrawal and failed-collection refunds.
+- One-time claim guards and forged/mismatched public-decryption proofs.
 
-These tests exercise mocked FHE flows and contract rules. They do **not** establish that the app works with real wallets, live BNB Testnet transactions, the Zama relayer/KMS, or physical mobile devices.
+The latest verified contract-suite run before the newest UI commits is [#53123921307](https://github.com/leprechaunxyz/quietpool/actions/runs/53123921307), commit `317e0ca6efb1a4c8b3ebc6717645adac8de6dbe2`. It passed compilation, all 13 mock tests and the frontend build. Newer frontend changes require their own successful run before release.
 
-## Important implementation limitations
+## Frontend deployment model
 
-- The current **Get 1,000 test USDC** button performs a fixed test-token sequence: mint 1,000 USDCMock, approve 1,000 USDCMock to cUSDCMock, then wrap 1,000 USDCMock. It does not deploy the QuietPool contract.
-- The current **Create collection** UI handler is a placeholder and does not submit a contract transaction.
-- The current contract is a single-pool contract, not a factory; it does not expose the `createPool` method currently referenced by the frontend.
-- The current frontend readiness check only checks for non-empty bytecode at a configured address. It does not verify that the deployed bytecode matches the tested contract.
-- Therefore, contract deployment, bytecode verification, pool creation, contribution encryption and the complete real-wallet journey remain unfinished. Do not treat the deployed website as a functioning collection app until these are implemented and tested.
+- The frontend imports the QuietPool ABI, creation bytecode and deployed bytecode from the Hardhat build artifact. It does not define a handwritten QuietPool ABI.
+- The one-time setup flow derives a deterministic shared address from the compiled creation bytecode, fixed salt and deterministic deployment proxy.
+- Create is gated on comparing on-chain runtime bytecode with the compiled artifact, while masking only compiler-declared immutable-reference slots.
+- All visitors derive the same address from the same artifact and deployment salt; no browser-local address is used as the shared source of truth.
+- The deployment proxy's availability and the deterministic deployment path on BNB Testnet still require a live wallet test.
 
-## One-time test-token setup
+## Remaining release blockers
 
-When used on BNB Testnet, the intended fixed sequence is:
-1. Mint exactly 1,000 USDCMock (6 decimals).
-2. Approve exactly 1,000 USDCMock to the cUSDCMock wrapper.
-3. Wrap exactly 1,000 USDCMock.
+- The browser FHE relayer integration for encrypted contribution inputs and public decryption is not yet wired into the UI.
+- The collection detail screen currently reads public collection metadata; contribution, reveal, withdraw and refund actions are not yet connected in the browser.
+- The requested Playwright browser test on a local FHEVM chain (setup, create, three contributions, reveal, withdraw and refund) is not yet in CI.
+- The one-time deployment and runtime-bytecode verification path has not yet been exercised by a real wallet on BNB Testnet.
+- Mobile layout is now a single guided panel per step, but physical-device and wallet-modal testing remains outstanding.
 
-The amount must never be derived from a contribution input. Each transaction requires the connected wallet to approve it.
+Do not merge or deploy until the browser flow is implemented and the full CI suite is green. Do not describe the project as real-wallet tested.
+
+## BNB Testnet references
+
+- Chain ID: 97
+- USDCMock: `0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC`
+- cUSDCMock: `0xbD875FBC6048461f703691793049Da082CeF9e78`
+- Deterministic deployment proxy: `0x4e59b44847b379578588920cA78FbF26c0B4956C`
+
+These are testnet references. Never use test tokens as real assets.
 
 ## Development
 
@@ -55,16 +68,8 @@ npm test
 npm run build
 ```
 
-The `QuietPool CI` workflow runs dependency installation, compilation, mock tests, and the Vite production build on pushes and pull requests.
+The build compiles the Solidity artifact before bundling the frontend. GitHub Actions currently verifies dependency installation, compilation, mock tests and the Vite production build. The browser end-to-end job remains to be added.
 
-## BNB Testnet references
+## Security notes
 
-- Chain ID: 97
-- USDCMock: `0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC`
-- cUSDCMock: `0xbD875FBC6048461f703691793049Da082CeF9e78`
-
-These are testnet-only references. Never use test tokens as real assets.
-
-## Security and limitations
-
-The contributor threshold is based on distinct wallet addresses, not verified people. The contract's privacy properties are tested with a mock FHE environment only. Real Zama relayer/KMS verification, token compatibility, wallet compatibility, deployed bytecode verification, end-to-end mobile behaviour, and the full user journey must be validated before any production claim. The mock token under `contracts/mocks` is test-only and must never be deployed as a real asset.
+The contributor threshold is based on distinct wallet addresses, not verified people. FHE properties are validated with a mock environment only. Production Zama relayer/KMS behaviour, real token compatibility, wallet compatibility, deployment-proxy availability, real bytecode verification, mobile device behaviour and the complete user journey must be tested before any production claim. `contracts/mocks` is test-only and must never be deployed as a real asset.
