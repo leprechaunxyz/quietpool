@@ -65,27 +65,20 @@ contract QuietPool is ZamaMultiChainConfig {
 
     function contribute(externalEuint64 amount, bytes calldata proof) external {
         if (outcome != Outcome.PENDING || block.timestamp >= deadline) revert NotOpen();
+        if (contributed[msg.sender]) revert AlreadyClaimed();
 
         euint64 actual = token.confidentialTransferFrom(msg.sender, address(this), amount, proof);
         encryptedTotal = FHE.add(encryptedTotal, actual);
         FHE.allowThis(encryptedTotal);
 
-        // Distinct wallet count is encrypted too. A wallet may contribute more than once,
-        // but is counted only once, and a zero-value transfer does not count as positive.
-        euint32 increment = FHE.select(
-            FHE.gt(actual, FHE.asEuint64(0)),
-            FHE.asEuint32(1),
-            FHE.asEuint32(0)
-        );
-        if (!contributed[msg.sender]) {
-            contributed[msg.sender] = true;
-            encryptedContributorCount = FHE.add(encryptedContributorCount, increment);
-            FHE.allowThis(encryptedContributorCount);
-            contributionAmounts[msg.sender] = actual;
-        } else {
-            contributionAmounts[msg.sender] = FHE.add(contributionAmounts[msg.sender], actual);
-            FHE.allowThis(contributionAmounts[msg.sender]);
-        }
+        ebool isPositive = FHE.gt(actual, FHE.asEuint64(0));
+        euint32 increment = FHE.select(isPositive, FHE.asEuint32(1), FHE.asEuint32(0));
+        encryptedContributorCount = FHE.add(encryptedContributorCount, increment);
+        FHE.allowThis(encryptedContributorCount);
+
+        contributed[msg.sender] = true;
+        contributionAmounts[msg.sender] = actual;
+        FHE.allowThis(contributionAmounts[msg.sender]);
         emit ContributionAccepted(msg.sender);
     }
 
@@ -103,11 +96,18 @@ contract QuietPool is ZamaMultiChainConfig {
 
     // The client obtains the public plaintext and KMS proof from the Zama SDK.
     // Only the stored handle can be revealed; caller-supplied handles are never trusted.
-    function revealOutcome(bool cleartext, bytes calldata decryptionProof) external {
+    function revealOutcome(
+        bool cleartext,
+        bytes32[] calldata handlesList,
+        bytes calldata abiEncodedCleartexts,
+        bytes calldata decryptionProof
+    ) external {
         if (outcome != Outcome.PENDING) revert AlreadyFinalized();
-        bytes32[] memory handles = new bytes32[](1);
-        handles[0] = ebool.unwrap(successHandle);
-        FHE.checkSignatures(handles, abi.encode(cleartext), decryptionProof);
+        bytes32[] memory expectedHandles = new bytes32[](1);
+        expectedHandles[0] = ebool.unwrap(successHandle);
+        if (handlesList.length != 1 || handlesList[0] != expectedHandles[0]) revert NoRefund();
+        if (keccak256(abiEncodedCleartexts) != keccak256(abi.encode(cleartext))) revert NoRefund();
+        FHE.checkSignatures(expectedHandles, abiEncodedCleartexts, decryptionProof);
         outcome = cleartext ? Outcome.TARGET_MET : Outcome.TARGET_NOT_MET;
         emit Finalized(outcome);
     }
