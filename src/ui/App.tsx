@@ -143,6 +143,20 @@ export default function App() {
     const nextSdk = await createFheAdapter(provider);
     setFheSdk(nextSdk);
     document.documentElement.dataset.quietpoolFheSdk = "ready";
+    if (new URLSearchParams(window.location.search).get("sdk-smoke") === "1") {
+      (window as any).__quietpoolFheSmoke = async () => {
+        const plan = await deploymentPlan();
+        const encrypted = await nextSdk.encrypt({
+          values: [{ value: 1000000n, type: "euint64" }],
+          contractAddress: plan.address,
+          userAddress: "0x0000000000000000000000000000000000000001"
+        });
+        return {
+          encryptedValueCount: encrypted.encryptedValues?.length || 0,
+          inputProofBytes: typeof encrypted.inputProof === "string" ? (encrypted.inputProof.length - 2) / 2 : 0
+        };
+      };
+    }
     return nextSdk;
   }
 
