@@ -31,6 +31,7 @@ for (const user of [alice, bob, carol]) {
   );
 }
 
+let lastCodeRpc = null;
 const api = createServer(async (req, res) => {
   res.setHeader("access-control-allow-origin", "http://127.0.0.1:4173");
   res.setHeader("access-control-allow-headers", "content-type");
@@ -46,8 +47,10 @@ const api = createServer(async (req, res) => {
   try {
     if (req.url === "/__test/rpc") {
       const result = await rpcProvider.request({ method: body.method, params: body.params || [] });
+      if (body.method === "eth_getCode") lastCodeRpc = { params: body.params, result };
       return send(200, { result });
     }
+    if (req.url === "/__test/debug") return send(200, { lastCodeRpc });
     if (req.url === "/__test/fhe/encrypt") {
       const encrypted = await fhevm.helpers.encryptUint64({
         value: BigInt(body.value),
@@ -204,9 +207,10 @@ try {
       if (actualNormal[index] !== expectedNormal[index]) { mismatch = index; break; }
     }
     const uiDebug = await page.evaluate(() => window.__QUIETPOOL_VERIFY_DEBUG || null);
+    const rpcDebug = await (await fetch("http://127.0.0.1:4174/__test/debug")).json();
     const uiAddress = await page.locator(".address").innerText();
     throw new Error("Local UI setup failed: " + setupNotice +
-      ` | uiAddress=${uiAddress} predicted=${predicted} actualBytes=${actualBytes.length} expectedBytes=${expectedBytes.length} immutableEntries=${Object.keys(refs).length} mismatchAt=${mismatch} actual=${mismatch >= 0 ? hexlify(actualNormal.slice(mismatch, mismatch + 8)) : "none"} expected=${mismatch >= 0 ? hexlify(expectedNormal.slice(mismatch, mismatch + 8)) : "none"} uiDebug=${JSON.stringify(uiDebug)}` +
+      ` | uiAddress=${uiAddress} predicted=${predicted} actualBytes=${actualBytes.length} expectedBytes=${expectedBytes.length} immutableEntries=${Object.keys(refs).length} mismatchAt=${mismatch} actual=${mismatch >= 0 ? hexlify(actualNormal.slice(mismatch, mismatch + 8)) : "none"} expected=${mismatch >= 0 ? hexlify(expectedNormal.slice(mismatch, mismatch + 8)) : "none"} uiDebug=${JSON.stringify(uiDebug)} rpcDebug=${JSON.stringify(rpcDebug)}` +
       (errors.length ? " | Browser errors: " + errors.join(" | ") : "") + (browserLogs.length ? " | Console: " + browserLogs.join(" | ") : ""));
   }
   await page.getByLabel("Target (USDC)").fill("300");
