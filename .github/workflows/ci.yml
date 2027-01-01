@@ -38,7 +38,7 @@ jobs:
       - name: Typecheck application and tests
         run: npm run typecheck
       - name: Test Zama BSC Testnet relayer without a wallet
-        timeout-minutes: 2
+        timeout-minutes: 5
         run: npm run check:zama-relayer
       - name: Build mobile web app
         run: npm run build
