@@ -19,7 +19,7 @@ jobs:
     if: github.ref != 'refs/heads/main'
     name: Compile, Zama mock tests, and web build
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -40,8 +40,19 @@ jobs:
       - name: Test Zama BSC Testnet relayer without a wallet
         timeout-minutes: 5
         run: npm run check:zama-relayer
-      - name: Build mobile web app
-        run: npm run build
+      - name: Build production web app
+        run: npm run build:production
+      - name: Verify test-only FHE adapter is absent from production bundle
+        run: |
+          if grep -R "QUIETPOOL_LOCAL_FHE_TEST_ADAPTER_ONLY" dist; then
+            echo "Test-only FHE adapter leaked into the production bundle."
+            exit 1
+          fi
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run full local-chain browser journey
+        timeout-minutes: 8
+        run: npm run test:e2e
 
       - name: Commit generated package lock
         if: github.event_name == 'push' && github.ref != 'refs/heads/main'
