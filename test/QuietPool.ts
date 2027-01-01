@@ -9,7 +9,7 @@ async function fixture() {
   const { viem, fhevm } = connection;
   const [organiser, alice, bob, carol, dave, erin] = await viem.getWalletClients();
   const token = await viem.deployContract("MockConfidentialToken");
-  const pool = await viem.deployContract("QuietPool", [token.address]);
+  const pool: any = await viem.deployContract("QuietPool", [token.address]);
 
   async function create(target = 300n, deadlineOffset = DAY) {
     const deadline = Math.floor(Date.now() / 1000) + deadlineOffset;
