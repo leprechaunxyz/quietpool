@@ -15,7 +15,9 @@
     "test": "hardhat test",
     "test:contracts": "hardhat test",
     "typecheck": "tsc --noEmit",
-    "check:zama-relayer": "node scripts/check-zama-relayer.mjs"
+    "check:zama-relayer": "node scripts/check-zama-relayer.mjs",
+    "test:e2e": "hardhat run scripts/playwright-local.mjs",
+    "build:production": "hardhat build && vite build --mode production"
   },
   "dependencies": {
     "@fhevm/solidity": "^0.14.9",
@@ -37,6 +39,7 @@
     "hardhat": "^3.20.0",
     "typescript": "^5.9.3",
     "vite": "^7.1.0",
-    "viem": "^2.55.19"
+    "viem": "^2.55.19",
+    "@playwright/test": "^1.58.0"
   }
 }
