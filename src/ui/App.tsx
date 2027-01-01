@@ -49,7 +49,10 @@ async function deploymentPlan() {
 
 async function verifyDeployment(provider: BrowserProvider, address: string) {
   const code = await provider.getCode(address);
-  if (code === "0x") return false;
+  if (code === "0x") {
+    (window as any).__QUIETPOOL_VERIFY_DEBUG = { address, codeEmpty: true };
+    return false;
+  }
   const immutableReferences = ImmutableReferences as Artifact["immutableReferences"];
   const actual = normalizeRuntime(code, immutableReferences);
   const expected = normalizeRuntime(artifact.deployedBytecode, immutableReferences);
