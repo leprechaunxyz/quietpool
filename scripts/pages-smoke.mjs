@@ -48,6 +48,7 @@ try {
       emit: () => {}
     };
   });
+  await page.reload({ waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Connect browser wallet" }).click();
   await page.waitForFunction(() => document.documentElement.dataset.quietpoolFheSdk === "ready", { timeout: 30000 });
   if (errors.length || failed.length || badResponses.length) {
