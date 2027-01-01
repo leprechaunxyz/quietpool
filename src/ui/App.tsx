@@ -21,6 +21,8 @@ const CREATE2_DEPLOYER = E2E_MODE
   : "0x4e59b44847b379578588920cA78FbF26c0B4956C";
 const DEPLOYMENT_SALT = keccak256(toUtf8Bytes("quietpool-bsc-testnet-shared-collection-v1"));
 const PROJECT_ID = "4c2bb4a1a3c984e84bd86d1ef0c155f8";
+const BASE_URL = import.meta.env.BASE_URL;
+const INITIAL_INVITE_ID = new URLSearchParams(window.location.search).get("collection") || "";
 
 type Wallet = { provider: any; address: string; chainId: number };
 type Artifact = {
@@ -80,12 +82,12 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("Connect a wallet to begin.");
   const [feeEstimate, setFeeEstimate] = useState<string | null>(null);
-  const [screen, setScreen] = useState<"connect" | "setup" | "create" | "collection">("connect");
+  const [screen, setScreen] = useState<"connect" | "setup" | "create" | "collection">(INITIAL_INVITE_ID ? "collection" : "connect");
   const [contractReady, setContractReady] = useState(false);
   const [sharedAddress, setSharedAddress] = useState("");
   const [target, setTarget] = useState("");
   const [days, setDays] = useState("7");
-  const [collectionId, setCollectionId] = useState("");
+  const [collectionId, setCollectionId] = useState(INITIAL_INVITE_ID);
   const [collectionInfo, setCollectionInfo] = useState<any>(null);
   const [fheSdk, setFheSdk] = useState<any>(null);
   const [amount, setAmount] = useState("");
@@ -140,6 +142,7 @@ export default function App() {
     fheSdk?.terminate?.();
     const nextSdk = await createFheAdapter(provider);
     setFheSdk(nextSdk);
+    document.documentElement.dataset.quietpoolFheSdk = "ready";
     return nextSdk;
   }
 
@@ -152,7 +155,7 @@ export default function App() {
     if (Number(network.chainId) === CHAIN_ID) {
       await configureFheSdk(provider);
       const ready = await refreshDeployment(browser);
-      setScreen(ready ? "create" : "setup");
+      setScreen(INITIAL_INVITE_ID ? "collection" : ready ? "create" : "setup");
       setNotice(ready ? "The shared contract matches this compiled build." : "The shared contract has not yet been deployed and verified.");
     } else {
       setScreen("connect");
@@ -444,6 +447,19 @@ export default function App() {
     refreshDeployment(new BrowserProvider(wallet.provider)).catch(() => setContractReady(false));
   }, [wallet?.address, wallet?.chainId]);
 
+  useEffect(() => {
+    if (wallet && onTestnet && contractReady && INITIAL_INVITE_ID && !collectionInfo) {
+      openCollection();
+    }
+  }, [wallet?.address, contractReady]);
+
+  async function copyInviteLink() {
+    const url = new URL(BASE_URL, window.location.origin);
+    url.searchParams.set("collection", collectionId);
+    await navigator.clipboard.writeText(url.toString());
+    setNotice("Private collection invite link copied.");
+  }
+
   const formatDate = (value: bigint) => new Date(Number(value) * 1000).toLocaleString();
 
   return <main className="shell wizard-shell">
@@ -504,6 +520,7 @@ export default function App() {
         <div className="step-no">COLLECTION {collectionId || "LOOKUP"}</div>
         {collectionInfo ? <>
           <h2>Collection details</h2>
+          <button className="secondary full" onClick={copyInviteLink}>Copy collection invite link</button>
           <dl className="details">
             <div><dt>Organiser</dt><dd>{collectionInfo[0]}</dd></div>
             <div><dt>Target</dt><dd>{(Number(collectionInfo[1]) / 1e6).toLocaleString()} USDC</dd></div>

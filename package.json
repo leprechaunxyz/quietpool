@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit",
     "check:zama-relayer": "node scripts/check-zama-relayer.mjs",
     "test:e2e": "hardhat run scripts/playwright-local.mjs",
+    "test:pages-smoke": "node scripts/pages-smoke.mjs",
     "build:production": "hardhat build && node scripts/export-immutable-references.mjs && vite build --mode production"
   },
   "dependencies": {
