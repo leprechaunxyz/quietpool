@@ -1,22 +1,22 @@
-import { createPublicClient, http } from "viem";
-import { bscTestnet as viemBscTestnet } from "viem/chains";
-import { MemoryStorage, ZamaSDK } from "@zama-fhe/sdk";
+import { JsonRpcProvider } from "ethers";
+import { MemoryStorage, ZamaSDK, createConfig } from "@zama-fhe/sdk";
 import { bscTestnet } from "@zama-fhe/sdk/chains";
-import { createConfig } from "@zama-fhe/sdk/viem";
+import { EthersProvider } from "@zama-fhe/sdk/ethers";
 import { node } from "@zama-fhe/sdk/node";
 
 const rpcUrl = process.env.BSC_TESTNET_RPC_URL || "https://data-seed-prebsc-1-s1.bnbchain.org:8545";
-const publicClient = createPublicClient({ chain: viemBscTestnet, transport: http(rpcUrl, { timeout: 30_000 }) });
+const readProvider = new JsonRpcProvider(rpcUrl);
+const provider = new EthersProvider({ provider: readProvider });
 const sdk = new ZamaSDK(createConfig({
   chains: [{ ...bscTestnet, network: rpcUrl }],
-  publicClient,
+  provider,
   storage: new MemoryStorage(),
   relayers: { [bscTestnet.id]: node({ timeout: 180_000 }) }
 }));
 
 try {
-  // SDK encryption only needs public chain/relayer access and caller addresses as
-  // proof context. No wallet client, private key, signature, or transaction is used.
+  // This uses only a public RPC provider and Zama's real Node relayer transport.
+  // No wallet client, signer, private key, signature, or transaction is involved.
   const result = await sdk.encrypt({
     values: [{ value: 7n, type: "euint64" }],
     contractAddress: "0x0000000000000000000000000000000000000001",
@@ -29,7 +29,8 @@ try {
   if (typeof result.inputProof !== "string" || !/^0x[0-9a-fA-F]+$/.test(result.inputProof)) {
     throw new Error("Zama relayer returned an invalid input proof.");
   }
-  console.log("PASS: official @zama-fhe/sdk generated an euint64 ciphertext and input proof through the BSC Testnet relayer without a wallet.");
+  console.log("PASS: official @zama-fhe/sdk generated an euint64 ciphertext and input proof through the BSC Testnet relayer without a wallet or signer.");
 } finally {
   sdk.terminate();
+  readProvider.destroy();
 }
