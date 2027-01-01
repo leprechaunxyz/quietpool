@@ -5,6 +5,7 @@ import {
 } from "ethers";
 import EthereumProvider from "@walletconnect/ethereum-provider";
 import QuietPoolArtifact from "../../artifacts/contracts/QuietPool.sol/QuietPool.json";
+import ImmutableReferences from "../../generated/QuietPoolImmutableReferences.json";
 import ConfidentialTokenArtifact from "../../artifacts/contracts/mocks/MockConfidentialToken.sol/MockConfidentialToken.json";
 import { createFheAdapter } from "../fhe/adapter";
 
