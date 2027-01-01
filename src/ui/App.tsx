@@ -309,7 +309,7 @@ export default function App() {
       const tx = await sendEstimatedTransaction(browser, signer, approvalRequest, "Confidential-token approval");
       setNotice("Confidential-token approval submitted. Waiting for confirmation…");
       await tx.wait();
-      setNotice("Confidential token approved for QuietPool. You can now contribute.");
+      setNotice("QuietPool approved for confidential USDC. You can now contribute.");
     } catch (error: any) {
       setNotice("QuietPool approval failed: " + transactionError(error, "The confidential-token approval was not confirmed.") + " Your contribution has not been submitted.");
     } finally { setBusy(false); }
