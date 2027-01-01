@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { BrowserProvider, Contract, JsonRpcProvider, parseUnits } from "ethers";
+import { BrowserProvider, Contract, parseUnits } from "ethers";
 import EthereumProvider from "@walletconnect/ethereum-provider";
 
 const CHAIN_ID = 97;
@@ -29,7 +29,7 @@ export default function App() {
   const [days, setDays] = useState("7");
   const [poolId, setPoolId] = useState("");
   const [setupDone, setSetupDone] = useState(false);
-  const [contractReady, setContractReady] = useState(false);
+  const [contractReady] = useState(false);
 
   const validTarget = useMemo(() => /^\d+(\.\d{1,6})?$/.test(target) && Number(target) > 0, [target]);
   const validDays = useMemo(() => /^\d+$/.test(days) && Number(days) >= 1 && Number(days) <= 30, [days]);
@@ -41,9 +41,6 @@ export default function App() {
     const network = await browser.getNetwork();
     const next = { provider, address: accounts[0], chainId: Number(network.chainId) };
     setWallet(next);
-    const rpc = new JsonRpcProvider(RPC);
-    const code = await rpc.getCode(SHARED_POOL);
-    setContractReady(code !== "0x");
     setNotice(Number(network.chainId) === CHAIN_ID ? "Wallet connected to BNB Testnet." : "Switch to BNB Testnet to continue.");
   }
 
@@ -130,11 +127,11 @@ export default function App() {
       <article className="panel">
         <div className="step-no">01</div>
         <h2>One-time test-token setup</h2>
-        <p>Get a fixed 1,000 test USDC. This amount never changes with your contribution.</p>
+        <p>Prepare a fixed 1,000 test USDCMock balance. This does not deploy the QuietPool contract and never changes with your contribution.</p>
         <button className="primary full" onClick={getTestTokens} disabled={!wallet || !onTestnet || busy || setupDone}>
           {setupDone ? "Test tokens ready" : busy ? "Processing…" : "Get 1,000 test USDC"}
         </button>
-        <small>Three transactions: mint 1,000 · approve 1,000 · wrap 1,000.</small>
+        <small>Three wallet-approved transactions: mint 1,000 · approve 1,000 · wrap 1,000. Contract deployment is a separate, unfinished step.</small>
       </article>
 
       <article className="panel">
@@ -150,7 +147,7 @@ export default function App() {
           </select>
         </label>
         <button className="primary full" onClick={createPool} disabled={!wallet || !onTestnet || !contractReady || !validTarget || !validDays || busy}>Create collection</button>
-        <small>{contractReady ? "Shared contract code detected." : "Create stays locked until the shared contract is deployed and verified."}</small>
+        <small>Locked: contract deployment, exact bytecode verification and the pool-creation transaction are not implemented yet. Any code at an address is not sufficient verification.</small>
       </article>
 
       <article className="panel">
