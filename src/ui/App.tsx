@@ -161,7 +161,7 @@ export default function App() {
       for (const log of receipt.logs) {
         try {
           const parsed = iface.parseLog(log);
-          if (parsed?.name === eventFragment.name) createdId = parsed.args.collectionId.toString();
+          if (parsed && parsed.name === eventFragment.name) createdId = parsed.args.collectionId.toString();
         } catch { /* unrelated log */ }
       }
       if (!createdId) throw new Error("Transaction confirmed, but the collection ID event was not found.");
