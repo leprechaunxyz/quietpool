@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   BrowserProvider, Contract, ContractFactory, concat, getBytes, getCreate2Address,
-  hexlify, keccak256, parseUnits, formatUnits, toUtf8Bytes
+  hexlify, keccak256, parseUnits, formatUnits, formatEther, toUtf8Bytes
 } from "ethers";
 import EthereumProvider from "@walletconnect/ethereum-provider";
 import QuietPoolArtifact from "../../artifacts/contracts/QuietPool.sol/QuietPool.json";
@@ -93,6 +93,36 @@ export default function App() {
   const validTarget = useMemo(() => /^\d+(\.\d{1,6})?$/.test(target) && Number(target) > 0, [target]);
   const onTestnet = wallet?.chainId === CHAIN_ID;
 
+  function transactionError(error: any, fallback: string) {
+    if (error?.code === 4001 || error?.code === "ACTION_REJECTED" ||
+        error?.info?.error?.code === 4001 || error?.error?.code === 4001) {
+      return "Transaction rejected in your wallet. Nothing was submitted.";
+    }
+    if (error?.code === "INSUFFICIENT_FUNDS" || error?.error?.code === "INSUFFICIENT_FUNDS") {
+      return "Insufficient BNB to cover the network fee. Add test BNB and retry.";
+    }
+    return error?.shortMessage || error?.reason || error?.info?.error?.message ||
+      error?.error?.message || error?.message || fallback;
+  }
+
+  async function sendEstimatedTransaction(
+    provider: BrowserProvider,
+    signer: any,
+    request: any,
+    label: string
+  ) {
+    const gasEstimate = await provider.estimateGas({ ...request, from: wallet?.address });
+    const feeData = await provider.getFeeData();
+    const feePerGas = feeData.maxFeePerGas ?? feeData.gasPrice;
+    if (!feePerGas) throw new Error("Could not estimate the BNB gas price. No transaction was sent.");
+    const expectedFee = gasEstimate * feePerGas;
+    setNotice(`${label} — expected gas fee: ~${formatEther(expectedFee)} BNB (${gasEstimate.toString()} gas). Confirm in your wallet.`);
+    return signer.sendTransaction({
+      ...request,
+      gasLimit: gasEstimate + gasEstimate / 5n
+    });
+  }
+
   async function refreshDeployment(provider: BrowserProvider) {
     const plan = await deploymentPlan();
     setSharedAddress(plan.address);
@@ -164,7 +194,7 @@ export default function App() {
       if (deployerCode === "0x") throw new Error("The deterministic deployment proxy is not available on this network.");
       const existing = await browser.getCode(plan.address);
       if (existing === "0x") {
-        const tx = await signer.sendTransaction({ to: CREATE2_DEPLOYER, data: concat([DEPLOYMENT_SALT, plan.initCode]) });
+        const tx = await sendEstimatedTransaction(browser, signer, { to: CREATE2_DEPLOYER, data: concat([DEPLOYMENT_SALT, plan.initCode]) }, "Shared contract deployment");
         setNotice("Deployment transaction submitted. Waiting for confirmation…");
         await tx.wait();
       }
@@ -193,7 +223,7 @@ export default function App() {
       const latestBlock = await browser.getBlock("latest");
       if (!latestBlock) throw new Error("Could not read the latest BNB block timestamp.");
       const deadline = BigInt(latestBlock.timestamp + Number(days) * 86400);
-      const tx = await contract.getFunction(createFragment.name)(targetUnits, deadline);
+      const createRequest = await contract.getFunction(createFragment.name).populateTransaction(targetUnits, deadline);\n      const tx = await sendEstimatedTransaction(browser, signer, createRequest, "Collection creation");
       setNotice("Collection transaction submitted. Waiting for confirmation…");
       const receipt = await tx.wait();
       const eventFragment = artifact.abi.find((item: any) => item.type === "event" && item.name === "CollectionCreated");
@@ -235,7 +265,7 @@ export default function App() {
       if (!setOperatorFragment) throw new Error("setOperator is missing from the compiled confidential-token ABI.");
       const setOperator = token.getFunction(setOperatorFragment.name);
       const expiry = BigInt(Math.floor(Date.now() / 1000) + 365 * 86400);
-      const tx = await setOperator(sharedAddress, expiry, encryptedAllowance.encryptedValues[0], encryptedAllowance.inputProof);
+      const approvalRequest = await setOperator.populateTransaction(sharedAddress, expiry, encryptedAllowance.encryptedValues[0], encryptedAllowance.inputProof);\n      const tx = await sendEstimatedTransaction(browser, signer, approvalRequest, "Confidential-token approval");
       setNotice("Confidential-token approval submitted. Waiting for confirmation…");
       await tx.wait();
       setNotice("Confidential token approved for QuietPool. You can now contribute.");
@@ -258,7 +288,7 @@ export default function App() {
       });
       const fragment = artifact.abi.find((item: any) => item.type === "function" && item.name === "contribute");
       if (!fragment) throw new Error("contribute is missing from the compiled QuietPool ABI.");
-      const tx = await contract.getFunction(fragment.name)(BigInt(collectionId), encrypted.encryptedValues[0], encrypted.inputProof);
+      const contributionRequest = await contract.getFunction(fragment.name).populateTransaction(BigInt(collectionId), encrypted.encryptedValues[0], encrypted.inputProof);\n      const tx = await sendEstimatedTransaction(browser, signer, contributionRequest, "Encrypted contribution");
       setNotice("Encrypted contribution submitted. The amount and aggregate remain encrypted.");
       await tx.wait();
       setAmount("");
@@ -296,7 +326,7 @@ export default function App() {
       const signer = await browser.getSigner();
       const contract = new Contract(sharedAddress, artifact.abi, signer);
       const finalizeFragment = artifact.abi.find((item: any) => item.type === "function" && item.name === "finalize");
-      const finalizeTx = await contract.getFunction(finalizeFragment.name)(BigInt(collectionId));
+      const finalizeRequest = await contract.getFunction(finalizeFragment.name).populateTransaction(BigInt(collectionId));\n      const finalizeTx = await sendEstimatedTransaction(browser, signer, finalizeRequest, "Collection finalization");
       setNotice("Finalization requested. Waiting for encrypted outcome computation…");
       await finalizeTx.wait();
       const handleFragment = artifact.abi.find((item: any) => item.type === "function" && item.name === "getSuccessHandle");
@@ -305,9 +335,10 @@ export default function App() {
       const clear = publicResult.clearValues[handle];
       if (typeof clear !== "boolean") throw new Error("Zama public decryption did not return a boolean outcome.");
       const revealFragment = artifact.abi.find((item: any) => item.type === "function" && item.name === "revealOutcome");
-      const revealTx = await contract.getFunction(revealFragment.name)(
+      const revealRequest = await contract.getFunction(revealFragment.name).populateTransaction(
         BigInt(collectionId), clear, [handle], publicResult.abiEncodedClearValues, publicResult.decryptionProof
       );
+      const revealTx = await sendEstimatedTransaction(browser, signer, revealRequest, "Public outcome reveal");
       setNotice("Public decryption proof submitted. Waiting for on-chain signature verification…");
       await revealTx.wait();
       setOutcome(clear ? "TARGET_MET" : "TARGET_NOT_MET");
@@ -325,7 +356,7 @@ export default function App() {
       const signer = await browser.getSigner();
       const contract = new Contract(sharedAddress, artifact.abi, signer);
       const fragment = artifact.abi.find((item: any) => item.type === "function" && item.name === "withdraw");
-      const tx = await contract.getFunction(fragment.name)(BigInt(collectionId));
+      const txRequest = await contract.getFunction(fragment.name).populateTransaction(BigInt(collectionId));\n      const tx = await sendEstimatedTransaction(browser, signer, txRequest, "Collection settlement");
       await tx.wait();
       setNotice("Collection total withdrawn by the organiser.");
     } catch (error: any) { setNotice(error?.shortMessage || error?.message || "Withdrawal failed."); }
