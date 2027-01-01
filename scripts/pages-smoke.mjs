@@ -22,7 +22,7 @@ try {
   page.on("pageerror", error => errors.push(error.message));
   page.on("requestfailed", request => failed.push({ url: request.url(), error: request.failure()?.errorText }));
   page.on("response", response => { if (response.status() >= 400) badResponses.push({ url: response.url(), status: response.status() }); });
-  await page.goto("http://127.0.0.1:4173/quietpool/", { waitUntil: "networkidle" });
+  await page.goto("http://127.0.0.1:4173/quietpool/?sdk-smoke=1", { waitUntil: "networkidle" });
   if (!(await page.getByRole("heading", { name: /Collect together/i }).isVisible())) throw new Error("QuietPool UI did not render at /quietpool/.");
   const baseAssets = await page.locator("script[type=module]").first().getAttribute("src");
   if (!baseAssets?.startsWith("/quietpool/")) throw new Error(`JS asset base path is wrong: ${baseAssets}`);
@@ -51,10 +51,12 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Connect browser wallet" }).click();
   await page.waitForFunction(() => document.documentElement.dataset.quietpoolFheSdk === "ready", { timeout: 30000 });
+  const encryption = await page.evaluate(async () => await window.__quietpoolFheSmoke());
+  if (encryption.encryptedValueCount !== 1 || encryption.inputProofBytes < 1) throw new Error("Zama browser encryption did not return a ciphertext and input proof.");
   if (errors.length || failed.length || badResponses.length) {
     throw new Error(JSON.stringify({ errors, failed, badResponses }, null, 2));
   }
-  console.log(JSON.stringify({ result: "PASS", path: "/quietpool/", assetBase: baseAssets, zamaSdk: "initialized", crossOriginIsolated: isolation.isolated, sharedArrayBuffer: isolation.sharedArrayBuffer, walletTransactions: 0, pageErrors: errors.length, failedRequests: failed.length, badResponses: badResponses.length }, null, 2));
+  console.log(JSON.stringify({ result: "PASS", path: "/quietpool/", assetBase: baseAssets, zamaSdk: "initialized", encryption, crossOriginIsolated: isolation.isolated, sharedArrayBuffer: isolation.sharedArrayBuffer, walletTransactions: 0, pageErrors: errors.length, failedRequests: failed.length, badResponses: badResponses.length }, null, 2));
 } finally {
   await browser?.close();
   server.kill("SIGTERM");
