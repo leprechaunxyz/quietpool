@@ -51,8 +51,18 @@ async function verifyDeployment(provider: BrowserProvider, address: string) {
   const code = await provider.getCode(address);
   if (code === "0x") return false;
   const immutableReferences = ImmutableReferences as Artifact["immutableReferences"];
-  return normalizeRuntime(code, immutableReferences) ===
-    normalizeRuntime(artifact.deployedBytecode, immutableReferences);
+  const actual = normalizeRuntime(code, immutableReferences);
+  const expected = normalizeRuntime(artifact.deployedBytecode, immutableReferences);
+  if (actual !== expected) {
+    console.error("QuietPool runtime verification mismatch", {
+      immutableReferenceKeys: Object.keys(immutableReferences || {}),
+      actualLength: getBytes(actual).length,
+      expectedLength: getBytes(expected).length,
+      actualPrefix: actual.slice(0, 80),
+      expectedPrefix: expected.slice(0, 80)
+    });
+  }
+  return actual === expected;
 }
 
 export default function App() {
