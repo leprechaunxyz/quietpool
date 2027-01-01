@@ -98,6 +98,10 @@ contract QuietPool is ZamaMultiChainConfig {
 
     // The client obtains the public plaintext and KMS proof from the Zama SDK.
     // Only the stored handle can be revealed; caller-supplied handles are never trusted.
+    function getSuccessHandle() external view returns (ebool) {
+        return successHandle;
+    }
+
     function revealOutcome(
         bool cleartext,
         bytes32[] calldata handlesList,
