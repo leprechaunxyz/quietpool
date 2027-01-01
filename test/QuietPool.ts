@@ -26,7 +26,7 @@ async function fixture() {
       userAddress: user.account.address
     });
     await token.write.mint([user.account.address, encrypted.externalEuint64, encrypted.inputProof], { account: user.account });
-    await token.write.setOperator([pool.address, BigInt(deadline + DAY * 10), encrypted.externalEuint64, encrypted.inputProof], { account: user.account });
+    await token.write.setOperator([pool.address, BigInt(deadline + DAY * 10)], { account: user.account });
   }
 
   async function contribute(id: bigint, user: typeof alice, amount: bigint) {
