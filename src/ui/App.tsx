@@ -179,6 +179,12 @@ export default function App() {
     try {
       const wc = await EthereumProvider.init({
         projectId: PROJECT_ID, chains: [CHAIN_ID], optionalChains: [CHAIN_ID],
+        metadata: {
+          name: "QuietPool",
+          description: "Private group collections on BNB Chain, powered by Zama FHE.",
+          url: new URL(BASE_URL, window.location.origin).toString(),
+          icons: [new URL("quietpool-icon.svg", new URL(BASE_URL, window.location.origin)).toString()]
+        },
         rpcMap: { [CHAIN_ID]: RPC }, showQrModal: true,
         methods: ["eth_sendTransaction", "eth_sign", "personal_sign", "eth_chainId", "eth_accounts"],
         events: ["chainChanged", "accountsChanged"]
