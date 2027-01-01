@@ -41,6 +41,7 @@ contract QuietPool is ZamaMultiChainConfig {
     mapping(address => euint64) private contributionAmounts;
     mapping(address => bool) public claimed;
     Outcome public outcome;
+    ebool private successHandle;
 
     event ContributionAccepted(address indexed contributor);
     event FinalizationRequested(uint256 indexed requestId);
@@ -95,20 +96,19 @@ contract QuietPool is ZamaMultiChainConfig {
         ebool targetReached = FHE.ge(encryptedTotal, FHE.asEuint64(target));
         ebool enoughContributors = FHE.ge(encryptedContributorCount, FHE.asEuint32(3));
         ebool success = FHE.and(targetReached, enoughContributors);
-        FHE.makePubliclyDecryptable(success);
-
-        bytes32[] memory handles = new bytes32[](1);
-        handles[0] = ebool.unwrap(success);
-        uint256 requestId = FHE.requestDecryption(handles, this.onDecryption.selector);
-        emit FinalizationRequested(requestId);
+        successHandle = FHE.makePubliclyDecryptable(success);
+        FHE.allowThis(successHandle);
+        emit FinalizationRequested(0);
     }
 
-    // Called by the Zama decryption oracle after verifying the KMS signatures.
-    function onDecryption(uint256 requestId, bool[] calldata cleartexts, bytes[] calldata signatures) external {
-        FHE.checkSignatures(requestId, signatures);
-        require(cleartexts.length == 1, "invalid decryption result");
-        require(outcome == Outcome.PENDING, "already finalized");
-        outcome = cleartexts[0] ? Outcome.TARGET_MET : Outcome.TARGET_NOT_MET;
+    // The client obtains the public plaintext and KMS proof from the Zama SDK.
+    // Only the stored handle can be revealed; caller-supplied handles are never trusted.
+    function revealOutcome(bool cleartext, bytes calldata decryptionProof) external {
+        if (outcome != Outcome.PENDING) revert AlreadyFinalized();
+        bytes32[] memory handles = new bytes32[](1);
+        handles[0] = ebool.unwrap(successHandle);
+        FHE.checkSignatures(handles, abi.encode(cleartext), decryptionProof);
+        outcome = cleartext ? Outcome.TARGET_MET : Outcome.TARGET_NOT_MET;
         emit Finalized(outcome);
     }
 
