@@ -191,6 +191,7 @@ try {
     const salt = keccak256(toUtf8Bytes("quietpool-bsc-testnet-shared-collection-v1"));
     const predicted = getCreate2Address(create2Proxy.address, salt, keccak256(deployTx.data));
     const actualCode = await rpcProvider.request({ method: "eth_getCode", params: [predicted, "latest"] });
+    const lowerCaseCode = await rpcProvider.request({ method: "eth_getCode", params: [predicted.toLowerCase(), "latest"] });
     const actualBytes = getBytes(actualCode);
     const expectedBytes = getBytes(artifact.deployedBytecode);
     const mask = bytes => {
@@ -210,7 +211,7 @@ try {
     const rpcDebug = await (await fetch("http://127.0.0.1:4174/__test/debug")).json();
     const uiAddress = await page.locator(".address").innerText();
     throw new Error("Local UI setup failed: " + setupNotice +
-      ` | uiAddress=${uiAddress} predicted=${predicted} actualBytes=${actualBytes.length} expectedBytes=${expectedBytes.length} immutableEntries=${Object.keys(refs).length} mismatchAt=${mismatch} actual=${mismatch >= 0 ? hexlify(actualNormal.slice(mismatch, mismatch + 8)) : "none"} expected=${mismatch >= 0 ? hexlify(expectedNormal.slice(mismatch, mismatch + 8)) : "none"} uiDebug=${JSON.stringify(uiDebug)} rpcDebug=${JSON.stringify(rpcDebug)}` +
+      ` | uiAddress=${uiAddress} predicted=${predicted} lowerCaseBytes=${getBytes(lowerCaseCode).length} actualBytes=${actualBytes.length} expectedBytes=${expectedBytes.length} immutableEntries=${Object.keys(refs).length} mismatchAt=${mismatch} actual=${mismatch >= 0 ? hexlify(actualNormal.slice(mismatch, mismatch + 8)) : "none"} expected=${mismatch >= 0 ? hexlify(expectedNormal.slice(mismatch, mismatch + 8)) : "none"} uiDebug=${JSON.stringify(uiDebug)} rpcDebug=${JSON.stringify(rpcDebug)}` +
       (errors.length ? " | Browser errors: " + errors.join(" | ") : "") + (browserLogs.length ? " | Console: " + browserLogs.join(" | ") : ""));
   }
   await page.getByLabel("Target (USDC)").fill("300");
