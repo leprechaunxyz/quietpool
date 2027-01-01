@@ -23,10 +23,6 @@ jobs:
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -46,6 +42,11 @@ jobs:
         env:
           VITE_BASE_PATH: /quietpool/
         run: node scripts/pages-smoke.mjs
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
