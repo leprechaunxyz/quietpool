@@ -33,5 +33,7 @@ jobs:
         run: npm run compile
       - name: Run Zama FHEVM mock tests
         run: npm test
+      - name: Typecheck application and tests
+        run: npm run typecheck
       - name: Build mobile web app
         run: npm run build
