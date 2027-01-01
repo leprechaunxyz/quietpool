@@ -95,7 +95,7 @@ void describe("QuietPool — Zama FHEVM mock", async function () {
     await assert.rejects(f.pool.write.withdraw({ account: f.alice.account }));
     assert.equal(await f.pool.read.claimed([f.organiser.account.address]), false);
   });
-})
+
   void it("finalizes a successful collection through Zama public decryption and permits one organiser withdrawal", async function () {
     const f = await fixture();
     for (const user of [f.alice, f.bob, f.carol]) {
@@ -148,6 +148,51 @@ void describe("QuietPool — Zama FHEVM mock", async function () {
     await assert.rejects(f.pool.write.claimRefund({ account: f.alice.account }));
   });
 
+
+  void it("fails when the target is met but fewer than three positive contributors participate", async function () {
+    const f = await fixture();
+    for (const user of [f.alice, f.bob]) {
+      await f.mintAndApprove(user, 100n);
+      await f.contribute(user, 100n);
+    }
+    await f.connection.networkHelpers.time.increase(DAY + 1);
+    await f.connection.networkHelpers.mine();
+    await f.pool.write.finalize();
+    const handle = await f.pool.read.getSuccessHandle();
+    const decrypted = await f.fhevm.helpers.decryptPublicBoolWithSignatures({ ebool: handle });
+    assert.equal(decrypted.clearValue, false);
+    const proof = decrypted.checkSignaturesArgs;
+    await f.pool.write.revealOutcome([
+      decrypted.clearValue,
+      proof.handlesList,
+      proof.abiEncodedCleartexts,
+      proof.decryptionProof
+    ]);
+    assert.equal(await f.pool.read.outcome(), 2);
+  });
+
+  void it("fails when three positive contributors participate but the target is not met", async function () {
+    const f = await fixture();
+    for (const user of [f.alice, f.bob, f.carol]) {
+      await f.mintAndApprove(user, 50n);
+      await f.contribute(user, 50n);
+    }
+    await f.connection.networkHelpers.time.increase(DAY + 1);
+    await f.connection.networkHelpers.mine();
+    await f.pool.write.finalize();
+    const handle = await f.pool.read.getSuccessHandle();
+    const decrypted = await f.fhevm.helpers.decryptPublicBoolWithSignatures({ ebool: handle });
+    assert.equal(decrypted.clearValue, false);
+    const proof = decrypted.checkSignaturesArgs;
+    await f.pool.write.revealOutcome([
+      decrypted.clearValue,
+      proof.handlesList,
+      proof.abiEncodedCleartexts,
+      proof.decryptionProof
+    ]);
+    assert.equal(await f.pool.read.outcome(), 2);
+  });
+
   void it("rejects a forged cleartext and a mismatched handle before finalization", async function () {
     const f = await fixture();
     for (const user of [f.alice, f.bob, f.carol]) {
@@ -174,4 +219,4 @@ void describe("QuietPool — Zama FHEVM mock", async function () {
     ]));
     assert.equal(await f.pool.read.outcome(), 0);
   });
-;
+});
