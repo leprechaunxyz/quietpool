@@ -170,7 +170,15 @@ try {
   // One-time setup and a successful collection with three positive contributors.
   await page.getByRole("button", { name: "Connect browser wallet" }).click();
   await page.getByRole("button", { name: "Deploy shared QuietPool" }).click();
-  await page.getByText("Shared QuietPool deployment verified", { exact: false }).waitFor({ timeout: 20000 });
+  let setupNotice = "";
+  for (let attempt = 0; attempt < 40; attempt++) {
+    setupNotice = await page.locator('[role="status"]').innerText();
+    if (setupNotice.includes("verified") || setupNotice.includes("failed") || setupNotice.includes("match")) break;
+    await delay(500);
+  }
+  if (!setupNotice.includes("verified")) {
+    throw new Error("Local UI setup failed: " + setupNotice + (errors.length ? " | Browser errors: " + errors.join(" | ") : ""));
+  }
   await page.getByLabel("Target (USDC)").fill("300");
   await page.getByLabel("Deadline").selectOption("1");
   await page.getByRole("button", { name: "Create collection" }).click();
