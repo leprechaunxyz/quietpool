@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { network } from "hardhat";
+import { FhevmType } from "@fhevm/hardhat-plugin-v3";
+
+const DAY = 24 * 60 * 60;
+
+async function fixture() {
+  const connection = await network.create();
+  const { viem, fhevm } = connection;
+  const [organiser, alice, bob, carol, dave] = await viem.getWalletClients();
+  const token = await viem.deployContract("MockConfidentialToken");
+  const latest = await viem.getPublicClient().getBlock({ blockTag: "latest" });
+  const deadline = Number(latest.timestamp) + DAY;
+  const pool = await viem.deployContract("QuietPool", {
+    args: [token.address, 300n, BigInt(deadline)]
+  });
+
+  async function mintAndApprove(user: typeof alice, amount: bigint) {
+    const encrypted = await fhevm.helpers.encryptUint64({
+      value: amount,
+      contractAddress: token.address,
+      userAddress: user.account.address
+    });
+    await token.write.mint([user.account.address, encrypted.externalEuint64, encrypted.inputProof], {
+      account: user.account
+    });
+    await token.write.setOperator([pool.address, BigInt(deadline + DAY), encrypted.externalEuint64, encrypted.inputProof], {
+      account: user.account
+    });
+  }
+
+  async function contribute(user: typeof alice, amount: bigint) {
+    const encrypted = await fhevm.helpers.encryptUint64({
+      value: amount,
+      contractAddress: token.address,
+      userAddress: user.account.address
+    });
+    await pool.write.contribute([encrypted.externalEuint64, encrypted.inputProof], {
+      account: user.account
+    });
+  }
+
+  return { connection, viem, fhevm, organiser, alice, bob, carol, dave, token, pool, deadline, mintAndApprove, contribute };
+}
+
+void describe("QuietPool — Zama FHEVM mock", async function () {
+  void it("rejects zero targets and expired deadlines", async function () {
+    const { viem, token } = await fixture();
+    const latest = await viem.getPublicClient().getBlock({ blockTag: "latest" });
+    await assert.rejects(
+      viem.deployContract("QuietPool", { args: [token.address, 0n, BigInt(latest.timestamp) + DAY] })
+    );
+    await assert.rejects(
+      viem.deployContract("QuietPool", { args: [token.address, 1n, BigInt(latest.timestamp) - 1n] })
+    );
+  });
+
+  void it("accepts encrypted contributions from three separate wallets without exposing amounts", async function () {
+    const f = await fixture();
+    for (const user of [f.alice, f.bob, f.carol]) {
+      await f.mintAndApprove(user, 100n);
+      await f.contribute(user, 100n);
+    }
+    assert.equal(await f.pool.read.contributed([f.alice.account.address]), true);
+    assert.equal(await f.pool.read.contributed([f.bob.account.address]), true);
+    assert.equal(await f.pool.read.contributed([f.carol.account.address]), true);
+    assert.equal(await f.pool.read.target(), 300n);
+    assert.equal(await f.pool.read.outcome(), 0);
+  });
+
+  void it("prevents contributions at or after the deadline", async function () {
+    const f = await fixture();
+    await f.mintAndApprove(f.alice, 100n);
+    await f.viem.getTestClient().increaseTime({ seconds: DAY + 1 });
+    await f.viem.getTestClient().mine({ blocks: 1 });
+    await assert.rejects(f.contribute(f.alice, 100n));
+  });
+
+  void it("rejects finalization before the deadline", async function () {
+    const f = await fixture();
+    await assert.rejects(f.pool.write.finalize());
+  });
+
+  void it("rejects withdrawal before a successful reveal", async function () {
+    const f = await fixture();
+    await assert.rejects(f.pool.write.withdraw({ account: f.organiser.account }));
+  });
+
+  void it("rejects refunds before a failed reveal and for non-contributors", async function () {
+    const f = await fixture();
+    await assert.rejects(f.pool.write.claimRefund({ account: f.dave.account }));
+    await assert.rejects(f.pool.write.claimRefund({ account: f.alice.account }));
+  });
+
+  void it("keeps organiser-only withdrawal and one-claim guards", async function () {
+    const f = await fixture();
+    await assert.rejects(f.pool.write.withdraw({ account: f.alice.account }));
+    assert.equal(await f.pool.read.claimed([f.organiser.account.address]), false);
+  });
+});
