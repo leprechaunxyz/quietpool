@@ -1,0 +1,37 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
+:root{font-family:Manrope,system-ui,sans-serif;color:#f2f4f8;background:#10131d;font-synthesis:none;text-rendering:optimizeLegibility;font-smooth:always;font-optical-sizing:auto}
+*{box-sizing:border-box}
+body{margin:0;min-width:320px;background:radial-gradient(ellipse at 50% -15%,#283148 0%,#10131d 48%);min-height:100vh}
+button,input,select{font:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.42;cursor:not-allowed}
+.shell{width:min(100% - 36px,920px);margin:0 auto;padding:24px 0 30px}
+.topbar{display:flex;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:10px;color:#f4f5fa;text-decoration:none;font-weight:800;letter-spacing:-.04em;font-size:19px}
+.brand-mark{display:grid;place-items:center;width:32px;height:32px;border-radius:11px;background:#a5f1d0;color:#10131d;font-size:23px;font-weight:800}
+.connect,.secondary{border:1px solid #394256;background:#1a2030;color:#eef2fa;border-radius:12px;padding:11px 15px;font-weight:700}
+.intro{max-width:680px;margin:78px auto 52px;text-align:center}
+.eyebrow,.step-no{font:500 11px 'DM Mono',monospace;letter-spacing:.16em;color:#a5f1d0}
+h1{font-size:clamp(42px,8vw,68px);line-height:1.02;letter-spacing:-.065em;margin:18px 0}
+h1 em{font-style:normal;color:#a5f1d0}
+.lede{max-width:520px;margin:0 auto;color:#aeb7c8;font-size:16px;line-height:1.7}
+.wallet-options{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:27px}
+.primary{border:0;background:#a5f1d0;color:#101b1a;border-radius:12px;padding:12px 16px;font-weight:800}
+.status{font-size:13px;color:#c5cedd;min-height:20px;margin:18px 0 0}
+.network{font:11px 'DM Mono',monospace;color:#a5f1d0}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.panel{background:linear-gradient(155deg,#1b2232,#151a27);border:1px solid #30394d;border-radius:18px;padding:22px;min-width:0}
+.step-no{margin-bottom:22px}
+h2{font-size:18px;letter-spacing:-.035em;margin:0 0 9px}
+.panel p{color:#aeb7c8;font-size:13px;line-height:1.6;min-height:62px}
+.panel label{display:block;font-size:12px;color:#cbd3df;margin:16px 0 0}
+input,select{display:block;width:100%;margin-top:7px;border:1px solid #3b465c;background:#101521;color:#f2f4f8;padding:12px;border-radius:10px;outline:none}
+input:focus,select:focus{border-color:#a5f1d0}
+.full{width:100%;margin-top:18px}
+.panel small{display:block;color:#8995aa;font-size:10px;line-height:1.5;margin-top:11px}
+.privacy{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;border-top:1px solid #30394d;margin-top:34px;padding-top:24px}
+.privacy strong{font-size:12px}
+.privacy p{font-size:12px;color:#aeb7c8;line-height:1.6;margin:7px 0 0}
+.privacy-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#a5f1d0;margin-right:8px}
+footer{text-align:center;color:#68758b;font:10px 'DM Mono',monospace;margin-top:36px}
+@media(max-width:720px){.shell{width:min(100% - 28px,520px);padding-top:16px}.intro{margin:54px auto 38px}h1{font-size:clamp(42px,12vw,58px)}.steps{grid-template-columns:1fr}.panel{padding:20px}.panel p{min-height:0}.privacy{grid-template-columns:1fr;gap:15px}.wallet-options>*{width:100%}}
