@@ -23,29 +23,25 @@ contract MockConfidentialToken is ZamaMultiChainConfig {
         return balances[account];
     }
 
-    function confidentialTransferFrom(address from, address to, externalEuint64 amount, bytes calldata proof)
+    function confidentialTransferFrom(address from, address to, euint64 value)
         external returns (euint64 transferred)
     {
         require(msg.sender == from || operators[from][msg.sender], "not operator");
-        euint64 value = FHE.fromExternal(amount, proof);
+        require(FHE.isSenderAllowed(value), "handle not allowed");
         balances[from] = FHE.sub(balances[from], value);
         balances[to] = FHE.add(balances[to], value);
         FHE.allowThis(balances[from]);
         FHE.allowThis(balances[to]);
+        FHE.allowTransient(value, msg.sender);
         FHE.allow(balances[from], from);
         FHE.allow(balances[to], to);
         return value;
     }
 
-    function confidentialTransfer(address to, externalEuint64 amount, bytes calldata proof)
+    function confidentialTransfer(address to, euint64 value)
         external returns (euint64 transferred)
     {
-        euint64 value;
-        if (proof.length == 0) {
-            value = euint64.wrap(externalEuint64.unwrap(amount));
-        } else {
-            value = FHE.fromExternal(amount, proof);
-        }
+        require(FHE.isSenderAllowed(value), "handle not allowed");
         balances[msg.sender] = FHE.sub(balances[msg.sender], value);
         balances[to] = FHE.add(balances[to], value);
         FHE.allowThis(balances[msg.sender]);
