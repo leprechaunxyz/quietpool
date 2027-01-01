@@ -203,8 +203,9 @@ try {
     for (let index = 0; index < Math.min(actualNormal.length, expectedNormal.length); index++) {
       if (actualNormal[index] !== expectedNormal[index]) { mismatch = index; break; }
     }
+    const uiDebug = await page.evaluate(() => window.__QUIETPOOL_VERIFY_DEBUG || null);
     throw new Error("Local UI setup failed: " + setupNotice +
-      ` | predicted=${predicted} actualBytes=${actualBytes.length} expectedBytes=${expectedBytes.length} immutableEntries=${Object.keys(refs).length} mismatchAt=${mismatch} actual=${mismatch >= 0 ? hexlify(actualNormal.slice(mismatch, mismatch + 8)) : "none"} expected=${mismatch >= 0 ? hexlify(expectedNormal.slice(mismatch, mismatch + 8)) : "none"}` +
+      ` | predicted=${predicted} actualBytes=${actualBytes.length} expectedBytes=${expectedBytes.length} immutableEntries=${Object.keys(refs).length} mismatchAt=${mismatch} actual=${mismatch >= 0 ? hexlify(actualNormal.slice(mismatch, mismatch + 8)) : "none"} expected=${mismatch >= 0 ? hexlify(expectedNormal.slice(mismatch, mismatch + 8)) : "none"} uiDebug=${JSON.stringify(uiDebug)}` +
       (errors.length ? " | Browser errors: " + errors.join(" | ") : "") + (browserLogs.length ? " | Console: " + browserLogs.join(" | ") : ""));
   }
   await page.getByLabel("Target (USDC)").fill("300");
