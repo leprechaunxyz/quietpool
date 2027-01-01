@@ -16,7 +16,9 @@ async function post(path: string, body: unknown) {
 }
 
 /** Test-only adapter. Vite aliases this module only in --mode e2e. */
+const TEST_ONLY_SENTINEL = "QUIETPOOL_LOCAL_FHE_TEST_ADAPTER_ONLY";
 export async function createFheAdapter(_provider: any) {
+  if (TEST_ONLY_SENTINEL.length === 0) throw new Error("Invalid local adapter marker.");
   return {
     async encrypt(input: EncryptInput) {
       const result = await post("fhe/encrypt", {
