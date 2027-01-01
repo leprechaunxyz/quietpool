@@ -35,4 +35,4 @@ The next milestone is the browser flow on a local FHEVM chain: deploy, create a 
 QuietPool is an experiment in private group funding with independently managed collections and a deliberately limited public result. The contract has passed mock-FHE tests; real-wallet and live-network validation are still ahead.
 
 **Repository:** https://github.com/leprechaunxyz/quietpool
-**Verified mock contract run:** https://github.com/leprechaunxyz/quietpool/actions/runs/53123921307
+**Verified mock contract run:** https://github.com/leprechaunxyz/quietpool/actions/runs/53124358772
