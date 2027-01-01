@@ -28,7 +28,7 @@ The updated suite covers:
 - Successful withdrawal and failed-collection refunds.
 - One-time claim guards and forged/mismatched public-decryption proofs.
 
-The latest verified contract-suite run before the newest UI commits is [#53123921307](https://github.com/leprechaunxyz/quietpool/actions/runs/53123921307), commit `317e0ca6efb1a4c8b3ebc6717645adac8de6dbe2`. It passed compilation, all 13 mock tests and the frontend build. Newer frontend changes require their own successful run before release.
+The latest verified run is [#53124358772](https://github.com/leprechaunxyz/quietpool/actions/runs/53124358772), on commit `6b0e7888e23f225772abcb765240de08aeb410aa`. It passed contract compilation, all 13 Zama FHEVM mock tests, TypeScript typechecking and the Vite production build. It does **not** include the requested browser end-to-end flow.
 
 ## Frontend deployment model
 
