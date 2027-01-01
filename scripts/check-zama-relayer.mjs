@@ -28,9 +28,12 @@ try {
   const keyBytes = await relayer.fetchFheEncryptionKeyBytes({
     options: { timeout: 240_000 }
   });
-  console.log("Zama key response:", typeof keyBytes, keyBytes?.constructor?.name, Object.keys(keyBytes ?? {}), keyBytes?.length, keyBytes?.byteLength);
-  if (!keyBytes) throw new Error("BSC Testnet relayer returned no FHE public key response.");
-  console.log("PASS: official @zama-fhe/sdk completed its BSC Testnet FHE key retrieval request without a wallet.");
+  const publicKeyLength = keyBytes?.publicKeyBytes?.byteLength ?? keyBytes?.publicKeyBytes?.length ?? 0;
+  const crsLength = keyBytes?.crsBytes?.byteLength ?? keyBytes?.crsBytes?.length ?? 0;
+  if (publicKeyLength === 0 || crsLength === 0) {
+    throw new Error("BSC Testnet relayer returned incomplete FHE key material.");
+  }
+  console.log(`PASS: official @zama-fhe/sdk fetched BSC Testnet FHE key material without a wallet (public key: ${publicKeyLength} bytes; CRS: ${crsLength} bytes).`);
 } finally {
   relayer.dispose?.();
   sdk.terminate();
