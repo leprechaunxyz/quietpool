@@ -4,9 +4,34 @@ pragma solidity ^0.8.27;
 import {FHE, euint64, externalEuint64} from "@fhevm/solidity/lib/FHE.sol";
 import {ZamaMultiChainConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
 
+interface IMockUnderlyingERC20 {
+    function transferFrom(address from, address to, uint256 amount) external returns (bool);
+}
+
 contract MockConfidentialToken is ZamaMultiChainConfig {
+    address public immutable underlying;
+    bool public wrapPaused;
     mapping(address => euint64) private balances;
     mapping(address => mapping(address => bool)) public operators;
+
+    constructor(address underlyingAddress) {
+        require(underlyingAddress != address(0), "zero underlying");
+        underlying = underlyingAddress;
+    }
+
+    function setWrapPaused(bool paused) external {
+        wrapPaused = paused;
+    }
+
+    function wrap(address to, uint256 amount) external returns (euint64 wrapped) {
+        require(!wrapPaused, "mock wrap paused");
+        require(IMockUnderlyingERC20(underlying).transferFrom(msg.sender, address(this), amount), "underlying transfer failed");
+        require(amount <= type(uint64).max, "amount too large");
+        wrapped = FHE.asEuint64(uint64(amount));
+        balances[to] = FHE.add(balances[to], wrapped);
+        FHE.allowThis(balances[to]);
+        FHE.allow(balances[to], to);
+    }
 
     function setOperator(address operator, uint48, externalEuint64, bytes calldata) external {
         operators[msg.sender][operator] = true;
