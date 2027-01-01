@@ -5,17 +5,15 @@ import {FHE, ebool, euint32, euint64, externalEuint64} from "@fhevm/solidity/lib
 import {ZamaMultiChainConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
 
 interface IQuietConfidentialToken {
-    function confidentialTransferFrom(address from, address to, euint64 amount)
-        external returns (euint64 transferred);
-    function confidentialTransfer(address to, euint64 amount)
-        external returns (euint64 transferred);
+    function confidentialTransferFrom(address from, address to, euint64 amount) external returns (euint64 transferred);
+    function confidentialTransfer(address to, euint64 amount) external returns (euint64 transferred);
 }
 
 /**
  * @title QuietPool
- * @notice Private group collection. Contribution amounts and aggregate stay encrypted.
- * The only public reveal is whether the target was met by at least three distinct
- * contributing wallet addresses.
+ * @notice One shared deployment stores independent private collections.
+ * Each collection has its own organiser, target, deadline, encrypted total,
+ * encrypted positive-contributor count, outcome, withdrawal and refund state.
  */
 contract QuietPool is ZamaMultiChainConfig {
     enum Outcome { PENDING, TARGET_MET, TARGET_NOT_MET }
@@ -29,116 +27,147 @@ contract QuietPool is ZamaMultiChainConfig {
     error NotContributor();
     error NotOrganiser();
     error NoRefund();
+    error UnknownCollection();
 
-    address public immutable organiser;
-    IQuietConfidentialToken public immutable token;
-    uint64 public immutable target;
-    uint64 public immutable deadline;
-
-    euint64 private encryptedTotal;
-    euint32 private encryptedContributorCount;
-    mapping(address => bool) public contributed;
-    mapping(address => euint64) private contributionAmounts;
-    mapping(address => bool) public claimed;
-    Outcome public outcome;
-    bool public finalizationRequested;
-    ebool private successHandle;
-
-    event ContributionAccepted(address indexed contributor);
-    event FinalizationRequested(uint256 indexed requestId);
-    event Finalized(Outcome outcome);
-    event Withdrawn(address indexed organiser);
-    event Refunded(address indexed contributor);
-
-    constructor(address tokenAddress, uint64 targetAmount, uint64 deadlineTimestamp) {
-        if (tokenAddress == address(0)) revert InvalidToken();
-        if (targetAmount == 0) revert InvalidTarget();
-        if (deadlineTimestamp <= block.timestamp) revert InvalidDeadline();
-        organiser = msg.sender;
-        token = IQuietConfidentialToken(tokenAddress);
-        target = targetAmount;
-        deadline = deadlineTimestamp;
-        encryptedTotal = FHE.asEuint64(0);
-        encryptedContributorCount = FHE.asEuint32(0);
-        FHE.allowThis(encryptedTotal);
-        FHE.allowThis(encryptedContributorCount);
+    struct Collection {
+        address organiser;
+        uint64 target;
+        uint64 deadline;
+        euint64 encryptedTotal;
+        euint32 encryptedContributorCount;
+        Outcome outcome;
+        bool finalizationRequested;
+        bool withdrawn;
+        ebool successHandle;
     }
 
-    function contribute(externalEuint64 amount, bytes calldata proof) external {
-        if (outcome != Outcome.PENDING || block.timestamp >= deadline) revert NotOpen();
-        if (contributed[msg.sender]) revert AlreadyClaimed();
+    IQuietConfidentialToken public immutable token;
+    uint256 public collectionCount;
+    mapping(uint256 => Collection) private collections;
+    mapping(uint256 => mapping(address => bool)) public contributed;
+    mapping(uint256 => mapping(address => bool)) public claimed;
+    mapping(uint256 => mapping(address => euint64)) private contributionAmounts;
+
+    event CollectionCreated(uint256 indexed collectionId, address indexed organiser, uint64 target, uint64 deadline);
+    event ContributionAccepted(uint256 indexed collectionId, address indexed contributor);
+    event FinalizationRequested(uint256 indexed collectionId);
+    event Finalized(uint256 indexed collectionId, Outcome outcome);
+    event Withdrawn(uint256 indexed collectionId, address indexed organiser);
+    event Refunded(uint256 indexed collectionId, address indexed contributor);
+
+    constructor(address tokenAddress) {
+        if (tokenAddress == address(0)) revert InvalidToken();
+        token = IQuietConfidentialToken(tokenAddress);
+    }
+
+    function createCollection(uint64 targetAmount, uint64 deadlineTimestamp) external returns (uint256 collectionId) {
+        if (targetAmount == 0) revert InvalidTarget();
+        if (deadlineTimestamp <= block.timestamp) revert InvalidDeadline();
+        collectionId = ++collectionCount;
+        Collection storage c = collections[collectionId];
+        c.organiser = msg.sender;
+        c.target = targetAmount;
+        c.deadline = deadlineTimestamp;
+        c.encryptedTotal = FHE.asEuint64(0);
+        c.encryptedContributorCount = FHE.asEuint32(0);
+        FHE.allowThis(c.encryptedTotal);
+        FHE.allowThis(c.encryptedContributorCount);
+        emit CollectionCreated(collectionId, msg.sender, targetAmount, deadlineTimestamp);
+    }
+
+    function getCollection(uint256 collectionId) external view returns (
+        address organiser, uint64 target, uint64 deadline, Outcome result,
+        bool finalizationRequested, bool withdrawn
+    ) {
+        Collection storage c = collections[collectionId];
+        if (c.organiser == address(0)) revert UnknownCollection();
+        return (c.organiser, c.target, c.deadline, c.outcome, c.finalizationRequested, c.withdrawn);
+    }
+
+    function contribute(uint256 collectionId, externalEuint64 amount, bytes calldata proof) external {
+        Collection storage c = collections[collectionId];
+        if (c.organiser == address(0)) revert UnknownCollection();
+        if (c.outcome != Outcome.PENDING || block.timestamp >= c.deadline) revert NotOpen();
+        if (contributed[collectionId][msg.sender]) revert AlreadyClaimed();
 
         euint64 imported = FHE.fromExternal(amount, proof);
         FHE.allowTransient(imported, address(token));
         euint64 actual = token.confidentialTransferFrom(msg.sender, address(this), imported);
-        encryptedTotal = FHE.add(encryptedTotal, actual);
-        FHE.allowThis(encryptedTotal);
+        c.encryptedTotal = FHE.add(c.encryptedTotal, actual);
+        FHE.allowThis(c.encryptedTotal);
 
         ebool isPositive = FHE.gt(actual, FHE.asEuint64(0));
         euint32 increment = FHE.select(isPositive, FHE.asEuint32(1), FHE.asEuint32(0));
-        encryptedContributorCount = FHE.add(encryptedContributorCount, increment);
-        FHE.allowThis(encryptedContributorCount);
+        c.encryptedContributorCount = FHE.add(c.encryptedContributorCount, increment);
+        FHE.allowThis(c.encryptedContributorCount);
 
-        contributed[msg.sender] = true;
-        contributionAmounts[msg.sender] = actual;
-        FHE.allowThis(contributionAmounts[msg.sender]);
-        emit ContributionAccepted(msg.sender);
+        contributed[collectionId][msg.sender] = true;
+        contributionAmounts[collectionId][msg.sender] = actual;
+        FHE.allowThis(contributionAmounts[collectionId][msg.sender]);
+        emit ContributionAccepted(collectionId, msg.sender);
     }
 
-    function finalize() external {
-        if (outcome != Outcome.PENDING || finalizationRequested) revert AlreadyFinalized();
-        if (block.timestamp < deadline) revert NotOpen();
-        finalizationRequested = true;
-
-        ebool targetReached = FHE.ge(encryptedTotal, FHE.asEuint64(target));
-        ebool enoughContributors = FHE.ge(encryptedContributorCount, FHE.asEuint32(3));
+    function finalize(uint256 collectionId) external {
+        Collection storage c = collections[collectionId];
+        if (c.organiser == address(0)) revert UnknownCollection();
+        if (c.outcome != Outcome.PENDING || c.finalizationRequested) revert AlreadyFinalized();
+        if (block.timestamp < c.deadline) revert NotOpen();
+        c.finalizationRequested = true;
+        ebool targetReached = FHE.ge(c.encryptedTotal, FHE.asEuint64(c.target));
+        ebool enoughContributors = FHE.ge(c.encryptedContributorCount, FHE.asEuint32(3));
         ebool success = FHE.and(targetReached, enoughContributors);
-        successHandle = FHE.makePubliclyDecryptable(success);
-        FHE.allowThis(successHandle);
-        emit FinalizationRequested(0);
+        c.successHandle = FHE.makePubliclyDecryptable(success);
+        FHE.allowThis(c.successHandle);
+        emit FinalizationRequested(collectionId);
     }
 
-    // The client obtains the public plaintext and KMS proof from the Zama SDK.
-    // Only the stored handle can be revealed; caller-supplied handles are never trusted.
-    function getSuccessHandle() external view returns (ebool) {
-        return successHandle;
+    function getSuccessHandle(uint256 collectionId) external view returns (ebool) {
+        Collection storage c = collections[collectionId];
+        if (c.organiser == address(0) || !c.finalizationRequested) revert UnknownCollection();
+        return c.successHandle;
     }
 
     function revealOutcome(
+        uint256 collectionId,
         bool cleartext,
         bytes32[] calldata handlesList,
         bytes calldata abiEncodedCleartexts,
         bytes calldata decryptionProof
     ) external {
-        if (outcome != Outcome.PENDING || !finalizationRequested) revert AlreadyFinalized();
+        Collection storage c = collections[collectionId];
+        if (c.organiser == address(0)) revert UnknownCollection();
+        if (c.outcome != Outcome.PENDING || !c.finalizationRequested) revert AlreadyFinalized();
         bytes32[] memory expectedHandles = new bytes32[](1);
-        expectedHandles[0] = ebool.unwrap(successHandle);
+        expectedHandles[0] = ebool.unwrap(c.successHandle);
         if (handlesList.length != 1 || handlesList[0] != expectedHandles[0]) revert NoRefund();
         if (keccak256(abiEncodedCleartexts) != keccak256(abi.encode(cleartext))) revert NoRefund();
         FHE.checkSignatures(expectedHandles, abiEncodedCleartexts, decryptionProof);
-        outcome = cleartext ? Outcome.TARGET_MET : Outcome.TARGET_NOT_MET;
-        emit Finalized(outcome);
+        c.outcome = cleartext ? Outcome.TARGET_MET : Outcome.TARGET_NOT_MET;
+        emit Finalized(collectionId, c.outcome);
     }
 
-    function withdraw() external {
-        if (msg.sender != organiser) revert NotOrganiser();
-        if (outcome != Outcome.TARGET_MET) revert NoRefund();
-        if (claimed[msg.sender]) revert AlreadyClaimed();
-        claimed[msg.sender] = true;
-        euint64 amount = encryptedTotal;
-        FHE.allowTransient(amount, address(token));
-        token.confidentialTransfer(organiser, amount);
-        emit Withdrawn(organiser);
+    function withdraw(uint256 collectionId) external {
+        Collection storage c = collections[collectionId];
+        if (c.organiser == address(0)) revert UnknownCollection();
+        if (msg.sender != c.organiser) revert NotOrganiser();
+        if (c.outcome != Outcome.TARGET_MET) revert NoRefund();
+        if (c.withdrawn) revert AlreadyClaimed();
+        c.withdrawn = true;
+        FHE.allowTransient(c.encryptedTotal, address(token));
+        token.confidentialTransfer(c.organiser, c.encryptedTotal);
+        emit Withdrawn(collectionId, c.organiser);
     }
 
-    function claimRefund() external {
-        if (outcome != Outcome.TARGET_NOT_MET) revert NoRefund();
-        if (!contributed[msg.sender]) revert NotContributor();
-        if (claimed[msg.sender]) revert AlreadyClaimed();
-        claimed[msg.sender] = true;
-        euint64 amount = contributionAmounts[msg.sender];
+    function claimRefund(uint256 collectionId) external {
+        Collection storage c = collections[collectionId];
+        if (c.organiser == address(0)) revert UnknownCollection();
+        if (c.outcome != Outcome.TARGET_NOT_MET) revert NoRefund();
+        if (!contributed[collectionId][msg.sender]) revert NotContributor();
+        if (claimed[collectionId][msg.sender]) revert AlreadyClaimed();
+        claimed[collectionId][msg.sender] = true;
+        euint64 amount = contributionAmounts[collectionId][msg.sender];
         FHE.allowTransient(amount, address(token));
         token.confidentialTransfer(msg.sender, amount);
-        emit Refunded(msg.sender);
+        emit Refunded(collectionId, msg.sender);
     }
 }
