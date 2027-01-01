@@ -53,6 +53,12 @@ async function verifyDeployment(provider: BrowserProvider, address: string) {
   const immutableReferences = ImmutableReferences as Artifact["immutableReferences"];
   const actual = normalizeRuntime(code, immutableReferences);
   const expected = normalizeRuntime(artifact.deployedBytecode, immutableReferences);
+  (window as any).__QUIETPOOL_VERIFY_DEBUG = {
+    immutableReferenceKeys: Object.keys(immutableReferences || {}),
+    actualLength: getBytes(actual).length,
+    expectedLength: getBytes(expected).length,
+    actualEqualsExpected: actual === expected
+  };
   if (actual !== expected) {
     console.error("QuietPool runtime verification mismatch", {
       immutableReferenceKeys: Object.keys(immutableReferences || {}),
