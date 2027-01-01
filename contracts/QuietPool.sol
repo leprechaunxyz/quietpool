@@ -4,41 +4,43 @@ pragma solidity ^0.8.27;
 import {FHE, ebool, euint32, euint64, externalEuint64} from "@fhevm/solidity/lib/FHE.sol";
 import {ZamaMultiChainConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
 
-interface IConfidentialToken {
-    function setOperator(address operator, uint48 until) external;
+interface IQuietConfidentialToken {
     function confidentialTransferFrom(address from, address to, externalEuint64 amount, bytes calldata proof)
+        external returns (euint64 transferred);
+    function confidentialTransfer(address to, externalEuint64 amount, bytes calldata proof)
         external returns (euint64 transferred);
 }
 
 /**
  * @title QuietPool
- * @notice A single-purpose private group collection. Amounts and the aggregate remain encrypted.
- * Only the final TARGET_MET / TARGET_NOT_MET boolean is publicly decrypted.
+ * @notice Private group collection. Contribution amounts and aggregate stay encrypted.
+ * The only public reveal is whether the target was met by at least three distinct
+ * contributing wallet addresses.
  */
 contract QuietPool is ZamaMultiChainConfig {
     enum Outcome { PENDING, TARGET_MET, TARGET_NOT_MET }
 
     error InvalidTarget();
     error InvalidDeadline();
-    error AlreadyStarted();
+    error InvalidToken();
     error NotOpen();
     error AlreadyFinalized();
     error AlreadyClaimed();
     error NotContributor();
     error NotOrganiser();
     error NoRefund();
-    error InvalidToken();
 
     address public immutable organiser;
-    IConfidentialToken public immutable token;
+    IQuietConfidentialToken public immutable token;
     uint64 public immutable target;
     uint64 public immutable deadline;
+
     euint64 private encryptedTotal;
-    ebool private encryptedSuccess;
-    Outcome public outcome;
-    uint32 public positiveContributorCount;
+    euint32 private encryptedContributorCount;
     mapping(address => bool) public contributed;
+    mapping(address => euint64) private contributionAmounts;
     mapping(address => bool) public claimed;
+    Outcome public outcome;
 
     event ContributionAccepted(address indexed contributor);
     event FinalizationRequested(uint256 indexed requestId);
@@ -51,23 +53,37 @@ contract QuietPool is ZamaMultiChainConfig {
         if (targetAmount == 0) revert InvalidTarget();
         if (deadlineTimestamp <= block.timestamp) revert InvalidDeadline();
         organiser = msg.sender;
-        token = IConfidentialToken(tokenAddress);
+        token = IQuietConfidentialToken(tokenAddress);
         target = targetAmount;
         deadline = deadlineTimestamp;
         encryptedTotal = FHE.asEuint64(0);
+        encryptedContributorCount = FHE.asEuint32(0);
         FHE.allowThis(encryptedTotal);
+        FHE.allowThis(encryptedContributorCount);
     }
 
     function contribute(externalEuint64 amount, bytes calldata proof) external {
         if (outcome != Outcome.PENDING || block.timestamp >= deadline) revert NotOpen();
+
         euint64 actual = token.confidentialTransferFrom(msg.sender, address(this), amount, proof);
         encryptedTotal = FHE.add(encryptedTotal, actual);
         FHE.allowThis(encryptedTotal);
 
-        // Count unique contributing addresses. The count is public; amounts and total are not.
+        // Distinct wallet count is encrypted too. A wallet may contribute more than once,
+        // but is counted only once, and a zero-value transfer does not count as positive.
+        euint32 increment = FHE.select(
+            FHE.gt(actual, FHE.asEuint64(0)),
+            FHE.asEuint32(1),
+            FHE.asEuint32(0)
+        );
         if (!contributed[msg.sender]) {
             contributed[msg.sender] = true;
-            positiveContributorCount += 1;
+            encryptedContributorCount = FHE.add(encryptedContributorCount, increment);
+            FHE.allowThis(encryptedContributorCount);
+            contributionAmounts[msg.sender] = actual;
+        } else {
+            contributionAmounts[msg.sender] = FHE.add(contributionAmounts[msg.sender], actual);
+            FHE.allowThis(contributionAmounts[msg.sender]);
         }
         emit ContributionAccepted(msg.sender);
     }
@@ -75,19 +91,23 @@ contract QuietPool is ZamaMultiChainConfig {
     function finalize() external {
         if (outcome != Outcome.PENDING) revert AlreadyFinalized();
         if (block.timestamp < deadline) revert NotOpen();
+
         ebool targetReached = FHE.ge(encryptedTotal, FHE.asEuint64(target));
-        ebool enoughContributors = FHE.ge(FHE.asEuint32(positiveContributorCount), FHE.asEuint32(3));
-        encryptedSuccess = FHE.and(targetReached, enoughContributors);
-        FHE.makePubliclyDecryptable(encryptedSuccess);
+        ebool enoughContributors = FHE.ge(encryptedContributorCount, FHE.asEuint32(3));
+        ebool success = FHE.and(targetReached, enoughContributors);
+        FHE.makePubliclyDecryptable(success);
+
         bytes32[] memory handles = new bytes32[](1);
-        handles[0] = ebool.unwrap(encryptedSuccess);
+        handles[0] = ebool.unwrap(success);
         uint256 requestId = FHE.requestDecryption(handles, this.onDecryption.selector);
         emit FinalizationRequested(requestId);
     }
 
+    // Called by the Zama decryption oracle after verifying the KMS signatures.
     function onDecryption(uint256 requestId, bool[] calldata cleartexts, bytes[] calldata signatures) external {
         FHE.checkSignatures(requestId, signatures);
         require(cleartexts.length == 1, "invalid decryption result");
+        require(outcome == Outcome.PENDING, "already finalized");
         outcome = cleartexts[0] ? Outcome.TARGET_MET : Outcome.TARGET_NOT_MET;
         emit Finalized(outcome);
     }
@@ -97,9 +117,9 @@ contract QuietPool is ZamaMultiChainConfig {
         if (outcome != Outcome.TARGET_MET) revert NoRefund();
         if (claimed[msg.sender]) revert AlreadyClaimed();
         claimed[msg.sender] = true;
-        // The organiser receives the confidential aggregate through the token's encrypted transfer.
-        // The aggregate itself is never emitted or stored in plaintext.
-        token.confidentialTransfer(address(this), organiser, encryptedTotal);
+        euint64 amount = encryptedTotal;
+        FHE.allowTransient(amount, address(token));
+        token.confidentialTransfer(organiser, externalEuint64.wrap(euint64.unwrap(amount)), "");
         emit Withdrawn(organiser);
     }
 
@@ -108,9 +128,9 @@ contract QuietPool is ZamaMultiChainConfig {
         if (!contributed[msg.sender]) revert NotContributor();
         if (claimed[msg.sender]) revert AlreadyClaimed();
         claimed[msg.sender] = true;
-        // The token wrapper tracks each contributor's encrypted balance. Refunds are claimed
-        // by requesting the contributor's recorded private amount from the pool.
-        token.refund(address(this), msg.sender);
+        euint64 amount = contributionAmounts[msg.sender];
+        FHE.allowTransient(amount, address(token));
+        token.confidentialTransfer(msg.sender, externalEuint64.wrap(euint64.unwrap(amount)), "");
         emit Refunded(msg.sender);
     }
 }
