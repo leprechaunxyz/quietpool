@@ -5,9 +5,9 @@ import {FHE, ebool, euint32, euint64, externalEuint64} from "@fhevm/solidity/lib
 import {ZamaMultiChainConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
 
 interface IQuietConfidentialToken {
-    function confidentialTransferFrom(address from, address to, externalEuint64 amount, bytes calldata proof)
+    function confidentialTransferFrom(address from, address to, euint64 amount)
         external returns (euint64 transferred);
-    function confidentialTransfer(address to, externalEuint64 amount, bytes calldata proof)
+    function confidentialTransfer(address to, euint64 amount)
         external returns (euint64 transferred);
 }
 
@@ -67,7 +67,9 @@ contract QuietPool is ZamaMultiChainConfig {
         if (outcome != Outcome.PENDING || block.timestamp >= deadline) revert NotOpen();
         if (contributed[msg.sender]) revert AlreadyClaimed();
 
-        euint64 actual = token.confidentialTransferFrom(msg.sender, address(this), amount, proof);
+        euint64 imported = FHE.fromExternal(amount, proof);
+        FHE.allowTransient(imported, address(token));
+        euint64 actual = token.confidentialTransferFrom(msg.sender, address(this), imported);
         encryptedTotal = FHE.add(encryptedTotal, actual);
         FHE.allowThis(encryptedTotal);
 
@@ -119,7 +121,7 @@ contract QuietPool is ZamaMultiChainConfig {
         claimed[msg.sender] = true;
         euint64 amount = encryptedTotal;
         FHE.allowTransient(amount, address(token));
-        token.confidentialTransfer(organiser, externalEuint64.wrap(euint64.unwrap(amount)), "");
+        token.confidentialTransfer(organiser, amount);
         emit Withdrawn(organiser);
     }
 
@@ -130,7 +132,7 @@ contract QuietPool is ZamaMultiChainConfig {
         claimed[msg.sender] = true;
         euint64 amount = contributionAmounts[msg.sender];
         FHE.allowTransient(amount, address(token));
-        token.confidentialTransfer(msg.sender, externalEuint64.wrap(euint64.unwrap(amount)), "");
+        token.confidentialTransfer(msg.sender, amount);
         emit Refunded(msg.sender);
     }
 }
