@@ -252,7 +252,7 @@ export default function App() {
   }
 
   async function wrapUnderlying() {
-    if (!wallet || !contractReady || !/^\\d+(\\.\\d{1,6})?$/.test(amount) || Number(amount) <= 0 || busy) return;
+    if (!wallet || !contractReady || !/^\d+(\.\d{1,6})?$/.test(amount) || Number(amount) <= 0 || busy) return;
     setBusy(true);
     try {
       const browser = new BrowserProvider(wallet.provider);
@@ -517,7 +517,7 @@ export default function App() {
         <label>Contribution amount (USDC)
           <input inputMode="decimal" placeholder="e.g. 25" value={amount} onChange={e => setAmount(e.target.value)} />
         </label>
-        <button className="secondary full" onClick={wrapUnderlying} disabled={busy || !contractReady || !/^\\d+(\\.\\d{1,6})?$/.test(amount) || Number(amount) <= 0}>Wrap amount into confidential USDC</button>
+        <button className="secondary full" onClick={wrapUnderlying} disabled={busy || !contractReady || !/^\d+(\.\d{1,6})?$/.test(amount) || Number(amount) <= 0}>Wrap amount into confidential USDC</button>
         <button className="secondary full" onClick={approveConfidentialToken} disabled={busy || !fheSdk || !contractReady}>Approve QuietPool</button>
         <button className="primary full" onClick={contribute} disabled={busy || !fheSdk || !/^\d+(\.\d{1,6})?$/.test(amount) || Number(amount) <= 0}>Encrypt & contribute</button>
         <button className="secondary full" onClick={decryptMyContribution} disabled={busy || !fheSdk}>Decrypt my contribution (private)</button>
