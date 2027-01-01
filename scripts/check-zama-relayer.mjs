@@ -28,6 +28,7 @@ try {
   const keyBytes = await relayer.fetchFheEncryptionKeyBytes({
     options: { timeout: 240_000 }
   });
+  console.log("Key response fields:", Object.fromEntries(Object.entries(keyBytes ?? {}).map(([k, v]) => [k, { type: typeof v, ctor: v?.constructor?.name, length: v?.length, byteLength: v?.byteLength, keys: Object.keys(v ?? {}) }])));
   const publicKeyLength = keyBytes?.publicKeyBytes?.byteLength ?? keyBytes?.publicKeyBytes?.length ?? 0;
   const crsLength = keyBytes?.crsBytes?.byteLength ?? keyBytes?.crsBytes?.length ?? 0;
   if (publicKeyLength === 0 || crsLength === 0) {
