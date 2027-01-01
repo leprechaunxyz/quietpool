@@ -7,6 +7,7 @@ import EthereumProvider from "@walletconnect/ethereum-provider";
 import QuietPoolArtifact from "../../artifacts/contracts/QuietPool.sol/QuietPool.json";
 import ImmutableReferences from "../../generated/QuietPoolImmutableReferences.json";
 import ConfidentialTokenArtifact from "../../artifacts/contracts/mocks/MockConfidentialToken.sol/MockConfidentialToken.json";
+import ERC20Artifact from "../../artifacts/contracts/mocks/MockERC20.sol/MockERC20.json";
 import { createFheAdapter } from "../fhe/adapter";
 
 const E2E_MODE = import.meta.env.MODE === "e2e";
@@ -250,6 +251,44 @@ export default function App() {
     } finally { setBusy(false); }
   }
 
+  async function wrapUnderlying() {
+    if (!wallet || !contractReady || !/^\\d+(\\.\\d{1,6})?$/.test(amount) || Number(amount) <= 0 || busy) return;
+    setBusy(true);
+    try {
+      const browser = new BrowserProvider(wallet.provider);
+      const signer = await browser.getSigner();
+      const wrapper = new Contract(TOKEN, ConfidentialTokenArtifact.abi, signer);
+      const underlyingFragment = ConfidentialTokenArtifact.abi.find((item: any) => item.type === "function" && item.name === "underlying");
+      const wrapFragment = ConfidentialTokenArtifact.abi.find((item: any) => item.type === "function" && item.name === "wrap");
+      if (!underlyingFragment || !wrapFragment) throw new Error("The compiled confidential-token ABI does not expose the ERC-7984 wrapper functions.");
+      const underlyingAddress = await wrapper.getFunction(underlyingFragment.name)();
+      const underlying = new Contract(underlyingAddress, ERC20Artifact.abi, signer);
+      const decimalsFragment = ERC20Artifact.abi.find((item: any) => item.type === "function" && item.name === "decimals");
+      const allowanceFragment = ERC20Artifact.abi.find((item: any) => item.type === "function" && item.name === "allowance");
+      const approveFragment = ERC20Artifact.abi.find((item: any) => item.type === "function" && item.name === "approve");
+      if (!decimalsFragment || !allowanceFragment || !approveFragment) throw new Error("The compiled underlying-token ABI is missing ERC-20 approval methods.");
+      const decimals = Number(await underlying.getFunction(decimalsFragment.name)());
+      const amountUnits = parseUnits(amount, decimals);
+      const allowance = await underlying.getFunction(allowanceFragment.name)(wallet.address, TOKEN);
+      if (allowance < amountUnits) {
+        try {
+          const approvalRequest = await underlying.getFunction(approveFragment.name).populateTransaction(TOKEN, amountUnits);
+          const approvalTx = await sendEstimatedTransaction(browser, signer, approvalRequest, "Underlying USDC approval");
+          await approvalTx.wait();
+        } catch (error: any) {
+          setNotice("USDC approval failed: " + transactionError(error, "The underlying-token approval was not confirmed.") + " No wrap was submitted.");
+          return;
+        }
+      }
+      const wrapRequest = await wrapper.getFunction(wrapFragment.name).populateTransaction(wallet.address, amountUnits);
+      const wrapTx = await sendEstimatedTransaction(browser, signer, wrapRequest, "Wrap into confidential USDC");
+      await wrapTx.wait();
+      setNotice("USDC wrapped into confidential USDC. You can now approve QuietPool and contribute.");
+    } catch (error: any) {
+      setNotice("USDC wrapping failed: " + transactionError(error, "The wrap was not confirmed.") + " No contribution was submitted.");
+    } finally { setBusy(false); }
+  }
+
   async function approveConfidentialToken() {
     if (!wallet || !fheSdk || !contractReady || busy) return;
     setBusy(true);
@@ -272,7 +311,7 @@ export default function App() {
       await tx.wait();
       setNotice("Confidential token approved for QuietPool. You can now contribute.");
     } catch (error: any) {
-      setNotice(transactionError(error, "Confidential-token approval failed. Your contribution has not been submitted."));
+      setNotice("QuietPool approval failed: " + transactionError(error, "The confidential-token approval was not confirmed.") + " Your contribution has not been submitted.");
     } finally { setBusy(false); }
   }
 
@@ -478,7 +517,8 @@ export default function App() {
         <label>Contribution amount (USDC)
           <input inputMode="decimal" placeholder="e.g. 25" value={amount} onChange={e => setAmount(e.target.value)} />
         </label>
-        <button className="secondary full" onClick={approveConfidentialToken} disabled={busy || !fheSdk || !contractReady}>Approve confidential token</button>
+        <button className="secondary full" onClick={wrapUnderlying} disabled={busy || !contractReady || !/^\\d+(\\.\\d{1,6})?$/.test(amount) || Number(amount) <= 0}>Wrap amount into confidential USDC</button>
+        <button className="secondary full" onClick={approveConfidentialToken} disabled={busy || !fheSdk || !contractReady}>Approve QuietPool</button>
         <button className="primary full" onClick={contribute} disabled={busy || !fheSdk || !/^\d+(\.\d{1,6})?$/.test(amount) || Number(amount) <= 0}>Encrypt & contribute</button>
         <button className="secondary full" onClick={decryptMyContribution} disabled={busy || !fheSdk}>Decrypt my contribution (private)</button>
         {myContribution !== null && <p className="status">Your decrypted contribution: {myContribution} USDC</p>}
