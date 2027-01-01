@@ -18,5 +18,5 @@
 
 **9/** We are keeping the status explicit: mock test evidence is not live-network proof.
 
-Mock contract CI: https://github.com/leprechaunxyz/quietpool/actions/runs/53123921307
+Mock contract CI: https://github.com/leprechaunxyz/quietpool/actions/runs/53124358772
 Repository: https://github.com/leprechaunxyz/quietpool
