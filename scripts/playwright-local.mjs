@@ -1,7 +1,9 @@
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
+import { readFileSync } from "node:fs";
 import { chromium } from "@playwright/test";
+import { ContractFactory, getBytes, getCreate2Address, hexlify, keccak256, toUtf8Bytes } from "ethers";
 import { network } from "hardhat";
 
 const connection = await network.create();
@@ -177,7 +179,31 @@ try {
     await delay(500);
   }
   if (!setupNotice.includes("verified")) {
-    throw new Error("Local UI setup failed: " + setupNotice + (errors.length ? " | Browser errors: " + errors.join(" | ") : ""));
+    const artifact = JSON.parse(readFileSync("artifacts/contracts/QuietPool.sol/QuietPool.json", "utf8"));
+    const refs = JSON.parse(readFileSync("generated/QuietPoolImmutableReferences.json", "utf8"));
+    const factory = new ContractFactory(artifact.abi, artifact.bytecode);
+    const deployTx = await factory.getDeployTransaction(token.address);
+    const salt = keccak256(toUtf8Bytes("quietpool-bsc-testnet-shared-collection-v1"));
+    const predicted = getCreate2Address(create2Proxy.address, salt, keccak256(deployTx.data));
+    const actualCode = await rpcProvider.request({ method: "eth_getCode", params: [predicted, "latest"] });
+    const actualBytes = getBytes(actualCode);
+    const expectedBytes = getBytes(artifact.deployedBytecode);
+    const mask = bytes => {
+      const copy = Uint8Array.from(bytes);
+      for (const positions of Object.values(refs)) {
+        for (const position of positions) copy.fill(0, position.start, position.start + position.length);
+      }
+      return copy;
+    };
+    const actualNormal = mask(actualBytes);
+    const expectedNormal = mask(expectedBytes);
+    let mismatch = -1;
+    for (let index = 0; index < Math.min(actualNormal.length, expectedNormal.length); index++) {
+      if (actualNormal[index] !== expectedNormal[index]) { mismatch = index; break; }
+    }
+    throw new Error("Local UI setup failed: " + setupNotice +
+      ` | predicted=${predicted} actualBytes=${actualBytes.length} expectedBytes=${expectedBytes.length} immutableEntries=${Object.keys(refs).length} mismatchAt=${mismatch} actual=${mismatch >= 0 ? hexlify(actualNormal.slice(mismatch, mismatch + 8)) : "none"} expected=${mismatch >= 0 ? hexlify(expectedNormal.slice(mismatch, mismatch + 8)) : "none"}` +
+      (errors.length ? " | Browser errors: " + errors.join(" | ") : ""));
   }
   await page.getByLabel("Target (USDC)").fill("300");
   await page.getByLabel("Deadline").selectOption("1");
