@@ -8,7 +8,8 @@ async function fixture() {
   const connection = await network.create();
   const { viem, fhevm } = connection;
   const [organiser, alice, bob, carol, dave, erin] = await viem.getWalletClients();
-  const token = await viem.deployContract("MockConfidentialToken");
+  const underlying = await viem.deployContract("MockERC20");
+  const token = await viem.deployContract("MockConfidentialToken", [underlying.address]);
   const pool: any = await viem.deployContract("QuietPool", [token.address]);
 
   async function create(target = 300n, deadlineOffset = DAY) {
@@ -52,7 +53,7 @@ async function fixture() {
     await connection.networkHelpers.mine();
   }
 
-  return { connection, viem, fhevm, organiser, alice, bob, carol, dave, erin, token, pool, create, mintAndApprove, contribute, reveal, expire };
+  return { connection, viem, fhevm, organiser, alice, bob, carol, dave, erin, underlying, token, pool, create, mintAndApprove, contribute, reveal, expire };
 }
 
 void describe("QuietPool shared multi-collection contract — Zama FHEVM mock", async function () {
