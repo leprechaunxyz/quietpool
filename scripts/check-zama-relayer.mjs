@@ -28,13 +28,20 @@ try {
   const keyBytes = await relayer.fetchFheEncryptionKeyBytes({
     options: { timeout: 240_000 }
   });
-  console.log("Key response fields:", Object.fromEntries(Object.entries(keyBytes ?? {}).map(([k, v]) => [k, { type: typeof v, ctor: v?.constructor?.name, length: v?.length, byteLength: v?.byteLength, keys: Object.keys(v ?? {}) }])));
-  const publicKeyLength = keyBytes?.publicKeyBytes?.byteLength ?? keyBytes?.publicKeyBytes?.length ?? 0;
-  const crsLength = keyBytes?.crsBytes?.byteLength ?? keyBytes?.crsBytes?.length ?? 0;
-  if (publicKeyLength === 0 || crsLength === 0) {
-    throw new Error("BSC Testnet relayer returned incomplete FHE key material.");
+  const publicKeyBytes = keyBytes?.publicKeyBytes?.bytes;
+  const crsBytes = keyBytes?.crsBytes?.bytes;
+  const byteLength = (value) => value?.byteLength ?? value?.length ?? 0;
+  const publicKeyLength = byteLength(publicKeyBytes);
+  const crsLength = byteLength(crsBytes);
+  if (
+    publicKeyLength === 0 ||
+    crsLength === 0 ||
+    keyBytes?.metadata?.chainId !== 97 ||
+    keyBytes?.metadata?.relayerUrl !== chain.relayerUrl
+  ) {
+    throw new Error("BSC Testnet relayer returned incomplete or mismatched FHE key material.");
   }
-  console.log(`PASS: official @zama-fhe/sdk fetched BSC Testnet FHE key material without a wallet (public key: ${publicKeyLength} bytes; CRS: ${crsLength} bytes).`);
+  console.log(`PASS: official @zama-fhe/sdk fetched BSC Testnet FHE key material without a wallet (public key: ${publicKeyLength} bytes; CRS: ${crsLength} bytes; relayer: ${keyBytes.metadata.relayerUrl}; chain: ${keyBytes.metadata.chainId}).`);
 } finally {
   relayer.dispose?.();
   sdk.terminate();
