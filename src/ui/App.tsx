@@ -50,8 +50,9 @@ async function deploymentPlan() {
 async function verifyDeployment(provider: BrowserProvider, address: string) {
   const code = await provider.getCode(address);
   if (code === "0x") return false;
-  return normalizeRuntime(code, artifact.immutableReferences) ===
-    normalizeRuntime(artifact.deployedBytecode, artifact.immutableReferences);
+  const immutableReferences = ImmutableReferences as Artifact["immutableReferences"];
+  return normalizeRuntime(code, immutableReferences) ===
+    normalizeRuntime(artifact.deployedBytecode, immutableReferences);
 }
 
 export default function App() {
