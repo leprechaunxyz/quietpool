@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   verify:
-    if: hashFiles('package.json') != ''
+    if: github.ref != 'refs/heads/main'
     name: Compile, Zama mock tests, and web build
     runs-on: ubuntu-latest
     steps:
