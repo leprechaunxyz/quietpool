@@ -108,7 +108,7 @@ void describe("QuietPool — Zama FHEVM mock", async function () {
     await f.viem.getTestClient().increaseTime({ seconds: DAY + 1 });
     await f.viem.getTestClient().mine({ blocks: 1 });
     await f.pool.write.finalize();
-    const handle = await f.pool.read.successHandle();
+    const handle = await f.pool.read.getSuccessHandle();
     const decrypted = await f.fhevm.helpers.decryptPublicBoolWithSignatures({ ebool: handle });
     assert.equal(decrypted.clearValue, true);
     const proof = decrypted.checkSignaturesArgs;
@@ -133,7 +133,7 @@ void describe("QuietPool — Zama FHEVM mock", async function () {
     await f.viem.getTestClient().increaseTime({ seconds: DAY + 1 });
     await f.viem.getTestClient().mine({ blocks: 1 });
     await f.pool.write.finalize();
-    const handle = await f.pool.read.successHandle();
+    const handle = await f.pool.read.getSuccessHandle();
     const decrypted = await f.fhevm.helpers.decryptPublicBoolWithSignatures({ ebool: handle });
     assert.equal(decrypted.clearValue, false);
     const proof = decrypted.checkSignaturesArgs;
@@ -160,7 +160,7 @@ void describe("QuietPool — Zama FHEVM mock", async function () {
     await f.viem.getTestClient().increaseTime({ seconds: DAY + 1 });
     await f.viem.getTestClient().mine({ blocks: 1 });
     await f.pool.write.finalize();
-    const handle = await f.pool.read.successHandle();
+    const handle = await f.pool.read.getSuccessHandle();
     const decrypted = await f.fhevm.helpers.decryptPublicBoolWithSignatures({ ebool: handle });
     const proof = decrypted.checkSignaturesArgs;
     await assert.rejects(f.pool.write.revealOutcome([
