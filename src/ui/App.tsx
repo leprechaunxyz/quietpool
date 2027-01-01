@@ -190,7 +190,9 @@ export default function App() {
       if (!createFragment) throw new Error("createCollection is missing from the compiled contract ABI.");
       const targetUnits = parseUnits(target, 6);
       if (targetUnits > (1n << 64n) - 1n) throw new Error("Target is too large.");
-      const deadline = BigInt(Math.floor(Date.now() / 1000) + Number(days) * 86400);
+      const latestBlock = await browser.getBlock("latest");
+      if (!latestBlock) throw new Error("Could not read the latest BNB block timestamp.");
+      const deadline = BigInt(latestBlock.timestamp + Number(days) * 86400);
       const tx = await contract.getFunction(createFragment.name)(targetUnits, deadline);
       setNotice("Collection transaction submitted. Waiting for confirmation…");
       const receipt = await tx.wait();
