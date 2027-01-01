@@ -79,6 +79,7 @@ export default function App() {
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("Connect a wallet to begin.");
+  const [feeEstimate, setFeeEstimate] = useState<string | null>(null);
   const [screen, setScreen] = useState<"connect" | "setup" | "create" | "collection">("connect");
   const [contractReady, setContractReady] = useState(false);
   const [sharedAddress, setSharedAddress] = useState("");
@@ -117,7 +118,10 @@ export default function App() {
     const feePerGas = feeData.maxFeePerGas ?? feeData.gasPrice;
     if (!feePerGas) throw new Error("Could not estimate the BNB gas price. No transaction was sent.");
     const expectedFee = gasEstimate * feePerGas;
-    setNotice(`${label} — expected gas fee: ~${formatEther(expectedFee)} BNB (${gasEstimate.toString()} gas). Confirm in your wallet.`);
+    const estimateText = `Expected gas fee before ${label}: ~${formatEther(expectedFee)} BNB (${gasEstimate.toString()} gas).`;
+    setFeeEstimate(estimateText);
+    setNotice(estimateText + " Confirm in your wallet.");
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     return signer.sendTransaction({
       ...request,
       gasLimit: gasEstimate + gasEstimate / 5n
@@ -459,6 +463,7 @@ export default function App() {
       <h1>Collect together.<br/><em>Keep amounts private.</em></h1>
       <p className="lede">One shared contract. Independent collections. Individual contributions and totals remain encrypted; only the final outcome is revealed.</p>
       <p className="status" role="status">{notice}</p>
+      {feeEstimate && <p className="fee-estimate" aria-label="Expected gas fee">{feeEstimate}</p>}
       {wallet && <p className="network">{onTestnet ? "BNB Testnet connected" : "Wrong network — switch to BNB Testnet"}</p>}
     </section>
 
