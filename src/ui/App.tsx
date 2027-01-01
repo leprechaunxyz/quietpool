@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   BrowserProvider, Contract, ContractFactory, concat, getBytes, getCreate2Address,
-  hexlify, keccak256, parseUnits, toUtf8Bytes
+  hexlify, keccak256, parseUnits, formatUnits, toUtf8Bytes
 } from "ethers";
 import EthereumProvider from "@walletconnect/ethereum-provider";
 import QuietPoolArtifact from "../../artifacts/contracts/QuietPool.sol/QuietPool.json";
+import ConfidentialTokenArtifact from "../../artifacts/contracts/mocks/MockConfidentialToken.sol/MockConfidentialToken.json";
 
 const CHAIN_ID = 97;
 const RPC = "https://data-seed-prebsc-1-s1.bnbchain.org:8545";
-const TOKEN = "0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC";
+const TOKEN = "0xbD875FBC6048461f703691793049Da082CeF9e78";
 const CREATE2_DEPLOYER = "0x4e59b44847b379578588920cA78FbF26c0B4956C";
 const DEPLOYMENT_SALT = keccak256(toUtf8Bytes("quietpool-bsc-testnet-shared-collection-v1"));
 const PROJECT_ID = "4c2bb4a1a3c984e84bd86d1ef0c155f8";
@@ -57,6 +58,10 @@ export default function App() {
   const [days, setDays] = useState("7");
   const [collectionId, setCollectionId] = useState("");
   const [collectionInfo, setCollectionInfo] = useState<any>(null);
+  const [fheSdk, setFheSdk] = useState<any>(null);
+  const [amount, setAmount] = useState("");
+  const [myContribution, setMyContribution] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<string | null>(null);
 
   const validTarget = useMemo(() => /^\d+(\.\d{1,6})?$/.test(target) && Number(target) > 0, [target]);
   const onTestnet = wallet?.chainId === CHAIN_ID;
@@ -69,6 +74,23 @@ export default function App() {
     return ready;
   }
 
+  async function configureFheSdk(provider: any) {
+    const [ethersAdapter, coreSdk, webRelayer, chainPresets] = await Promise.all([
+      import("@zama-fhe/sdk/ethers"),
+      import("@zama-fhe/sdk"),
+      import("@zama-fhe/sdk/web"),
+      import("@zama-fhe/sdk/chains")
+    ]);
+    fheSdk?.terminate?.();
+    const nextSdk = new coreSdk.ZamaSDK(ethersAdapter.createConfig({
+      chains: [chainPresets.bscTestnet],
+      ethereum: provider,
+      relayers: { [chainPresets.bscTestnet.id]: webRelayer.web() }
+    }));
+    setFheSdk(nextSdk);
+    return nextSdk;
+  }
+
   async function attach(provider: any) {
     const browser = new BrowserProvider(provider);
     const accounts = await browser.send("eth_requestAccounts", []);
@@ -76,6 +98,7 @@ export default function App() {
     const next = { provider, address: accounts[0], chainId: Number(network.chainId) };
     setWallet(next);
     if (Number(network.chainId) === CHAIN_ID) {
+      await configureFheSdk(provider);
       const ready = await refreshDeployment(browser);
       setScreen(ready ? "create" : "setup");
       setNotice(ready ? "The shared contract matches this compiled build." : "The shared contract has not yet been deployed and verified.");
@@ -177,6 +200,134 @@ export default function App() {
     } finally { setBusy(false); }
   }
 
+  async function approveConfidentialToken() {
+    if (!wallet || !fheSdk || !contractReady || busy) return;
+    setBusy(true);
+    try {
+      const browser = new BrowserProvider(wallet.provider);
+      const signer = await browser.getSigner();
+      const token = new Contract(TOKEN, ConfidentialTokenArtifact.abi, signer);
+      const encryptedAllowance = await fheSdk.encrypt({
+        values: [{ value: 1n, type: "euint64" }],
+        contractAddress: TOKEN,
+        userAddress: wallet.address
+      });
+      const setOperator = token.getFunction(
+        ConfidentialTokenArtifact.abi.find((item: any) => item.type === "function" && item.name === "setOperator").name
+      );
+      const expiry = BigInt(Math.floor(Date.now() / 1000) + 365 * 86400);
+      const tx = await setOperator(sharedAddress, expiry, encryptedAllowance.encryptedValues[0], encryptedAllowance.inputProof);
+      setNotice("Confidential-token approval submitted. Waiting for confirmation…");
+      await tx.wait();
+      setNotice("Confidential token approved for QuietPool. You can now contribute.");
+    } catch (error: any) {
+      setNotice(error?.shortMessage || error?.message || "Confidential-token approval failed.");
+    } finally { setBusy(false); }
+  }
+
+  async function contribute() {
+    if (!wallet || !fheSdk || !contractReady || !/^\\d+(\\.\\d{1,6})?$/.test(amount) || Number(amount) <= 0 || busy) return;
+    setBusy(true);
+    try {
+      const browser = new BrowserProvider(wallet.provider);
+      const signer = await browser.getSigner();
+      const contract = new Contract(sharedAddress, artifact.abi, signer);
+      const encrypted = await fheSdk.encrypt({
+        values: [{ value: parseUnits(amount, 6), type: "euint64" }],
+        contractAddress: sharedAddress,
+        userAddress: wallet.address
+      });
+      const fragment = artifact.abi.find((item: any) => item.type === "function" && item.name === "contribute");
+      if (!fragment) throw new Error("contribute is missing from the compiled QuietPool ABI.");
+      const tx = await contract.getFunction(fragment.name)(BigInt(collectionId), encrypted.encryptedValues[0], encrypted.inputProof);
+      setNotice("Encrypted contribution submitted. The amount and aggregate remain encrypted.");
+      await tx.wait();
+      setAmount("");
+      setMyContribution(null);
+      setNotice("Encrypted contribution confirmed on BNB Testnet.");
+    } catch (error: any) {
+      setNotice(error?.shortMessage || error?.message || "Encrypted contribution failed.");
+    } finally { setBusy(false); }
+  }
+
+  async function decryptMyContribution() {
+    if (!wallet || !fheSdk || !collectionId || busy) return;
+    setBusy(true);
+    try {
+      const browser = new BrowserProvider(wallet.provider);
+      const contract = new Contract(sharedAddress, artifact.abi, browser);
+      const fragment = artifact.abi.find((item: any) => item.type === "function" && item.name === "getMyContributionHandle");
+      if (!fragment) throw new Error("getMyContributionHandle is missing from the compiled ABI.");
+      const handle = await contract.getFunction(fragment.name)(BigInt(collectionId), { from: wallet.address });
+      const decrypted = await fheSdk.decryption.decryptValues([{ encryptedValue: handle, contractAddress: sharedAddress }]);
+      const clear = decrypted[handle];
+      if (typeof clear !== "bigint") throw new Error("Zama returned no bigint for your contribution.");
+      setMyContribution(formatUnits(clear, 6));
+      setNotice("Your contribution was decrypted locally with your wallet-authorized permit.");
+    } catch (error: any) {
+      setNotice(error?.shortMessage || error?.message || "User-authorized decryption failed.");
+    } finally { setBusy(false); }
+  }
+
+  async function finalizeAndReveal() {
+    if (!wallet || !fheSdk || !collectionId || busy) return;
+    setBusy(true);
+    try {
+      const browser = new BrowserProvider(wallet.provider);
+      const signer = await browser.getSigner();
+      const contract = new Contract(sharedAddress, artifact.abi, signer);
+      const finalizeFragment = artifact.abi.find((item: any) => item.type === "function" && item.name === "finalize");
+      const finalizeTx = await contract.getFunction(finalizeFragment.name)(BigInt(collectionId));
+      setNotice("Finalization requested. Waiting for encrypted outcome computation…");
+      await finalizeTx.wait();
+      const handleFragment = artifact.abi.find((item: any) => item.type === "function" && item.name === "getSuccessHandle");
+      const handle = await contract.getFunction(handleFragment.name)(BigInt(collectionId));
+      const publicResult = await fheSdk.decryption.decryptPublicValues([handle]);
+      const clear = publicResult.clearValues[handle];
+      if (typeof clear !== "boolean") throw new Error("Zama public decryption did not return a boolean outcome.");
+      const revealFragment = artifact.abi.find((item: any) => item.type === "function" && item.name === "revealOutcome");
+      const revealTx = await contract.getFunction(revealFragment.name)(
+        BigInt(collectionId), clear, [handle], publicResult.abiEncodedClearValues, publicResult.decryptionProof
+      );
+      setNotice("Public decryption proof submitted. Waiting for on-chain signature verification…");
+      await revealTx.wait();
+      setOutcome(clear ? "TARGET_MET" : "TARGET_NOT_MET");
+      setNotice("Outcome publicly revealed and verified on-chain with Zama's decryption proof.");
+    } catch (error: any) {
+      setNotice(error?.shortMessage || error?.message || "Finalization or public reveal failed.");
+    } finally { setBusy(false); }
+  }
+
+  async function withdraw() {
+    if (!wallet || !collectionId || busy) return;
+    setBusy(true);
+    try {
+      const browser = new BrowserProvider(wallet.provider);
+      const signer = await browser.getSigner();
+      const contract = new Contract(sharedAddress, artifact.abi, signer);
+      const fragment = artifact.abi.find((item: any) => item.type === "function" && item.name === "withdraw");
+      const tx = await contract.getFunction(fragment.name)(BigInt(collectionId));
+      await tx.wait();
+      setNotice("Collection total withdrawn by the organiser.");
+    } catch (error: any) { setNotice(error?.shortMessage || error?.message || "Withdrawal failed."); }
+    finally { setBusy(false); }
+  }
+
+  async function claimRefund() {
+    if (!wallet || !collectionId || busy) return;
+    setBusy(true);
+    try {
+      const browser = new BrowserProvider(wallet.provider);
+      const signer = await browser.getSigner();
+      const contract = new Contract(sharedAddress, artifact.abi, signer);
+      const fragment = artifact.abi.find((item: any) => item.type === "function" && item.name === "claimRefund");
+      const tx = await contract.getFunction(fragment.name)(BigInt(collectionId));
+      await tx.wait();
+      setNotice("Your confidential contribution refund has been claimed.");
+    } catch (error: any) { setNotice(error?.shortMessage || error?.message || "Refund claim failed."); }
+    finally { setBusy(false); }
+  }
+
   async function openCollection() {
     if (!wallet || !contractReady || !/^\d+$/.test(collectionId) || Number(collectionId) < 1) return;
     setBusy(true);
@@ -268,7 +419,18 @@ export default function App() {
           <label>Collection ID<input inputMode="numeric" placeholder="Collection ID" value={collectionId} onChange={e => setCollectionId(e.target.value)} /></label>
           <button className="primary full" onClick={openCollection} disabled={busy || !/^\d+$/.test(collectionId) || Number(collectionId) < 1}>Open collection</button>
         </>}
-        <p>Contribution encryption, public reveal and settlement actions require the browser relayer integration and will remain unavailable until that integration is configured and tested.</p>
+        <label>Contribution amount (USDC)
+          <input inputMode="decimal" placeholder="e.g. 25" value={amount} onChange={e => setAmount(e.target.value)} />
+        </label>
+        <button className="secondary full" onClick={approveConfidentialToken} disabled={busy || !fheSdk || !contractReady}>Approve confidential token</button>
+        <button className="primary full" onClick={contribute} disabled={busy || !fheSdk || !/^\\d+(\\.\\d{1,6})?$/.test(amount) || Number(amount) <= 0}>Encrypt & contribute</button>
+        <button className="secondary full" onClick={decryptMyContribution} disabled={busy || !fheSdk}>Decrypt my contribution (private)</button>
+        {myContribution !== null && <p className="status">Your decrypted contribution: {myContribution} USDC</p>}
+        <button className="secondary full" onClick={finalizeAndReveal} disabled={busy || !fheSdk}>Finalize & publicly reveal outcome</button>
+        {outcome && <p className="status">Public outcome: {outcome}</p>}
+        <button className="secondary full" onClick={withdraw} disabled={busy}>Withdraw successful collection (organiser)</button>
+        <button className="secondary full" onClick={claimRefund} disabled={busy}>Claim refund (failed collection)</button>
+        <small>Encrypted contribution input uses Zama browser FHE. Private decryption requires your wallet permit. Public outcome reveal submits the relayer proof to QuietPool for on-chain verification.</small>
         <button className="secondary full" onClick={() => setScreen("create")}>Back to create</button>
       </article>}
     </section>
