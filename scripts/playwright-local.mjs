@@ -134,7 +134,9 @@ try {
 
   const page = await context.newPage();
   const errors = [];
+  const browserLogs = [];
   page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => browserLogs.push(message.text()));
   await page.goto("http://127.0.0.1:4173");
 
   async function connectAs(index) {
@@ -203,7 +205,7 @@ try {
     }
     throw new Error("Local UI setup failed: " + setupNotice +
       ` | predicted=${predicted} actualBytes=${actualBytes.length} expectedBytes=${expectedBytes.length} immutableEntries=${Object.keys(refs).length} mismatchAt=${mismatch} actual=${mismatch >= 0 ? hexlify(actualNormal.slice(mismatch, mismatch + 8)) : "none"} expected=${mismatch >= 0 ? hexlify(expectedNormal.slice(mismatch, mismatch + 8)) : "none"}` +
-      (errors.length ? " | Browser errors: " + errors.join(" | ") : ""));
+      (errors.length ? " | Browser errors: " + errors.join(" | ") : "") + (browserLogs.length ? " | Console: " + browserLogs.join(" | ") : ""));
   }
   await page.getByLabel("Target (USDC)").fill("300");
   await page.getByLabel("Deadline").selectOption("1");
