@@ -9,15 +9,15 @@
   },
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "hardhat build && vite build",
+    "build": "hardhat build && node scripts/export-immutable-references.mjs && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "compile": "hardhat build",
+    "compile": "hardhat build && node scripts/export-immutable-references.mjs",
     "test": "hardhat test",
     "test:contracts": "hardhat test",
     "typecheck": "tsc --noEmit",
     "check:zama-relayer": "node scripts/check-zama-relayer.mjs",
     "test:e2e": "hardhat run scripts/playwright-local.mjs",
-    "build:production": "hardhat build && vite build --mode production"
+    "build:production": "hardhat build && node scripts/export-immutable-references.mjs && vite build --mode production"
   },
   "dependencies": {
     "@fhevm/solidity": "^0.14.9",
