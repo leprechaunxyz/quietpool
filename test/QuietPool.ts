@@ -69,8 +69,8 @@ void describe("QuietPool — Zama FHEVM mock", async function () {
   void it("prevents contributions at or after the deadline", async function () {
     const f = await fixture();
     await f.mintAndApprove(f.alice, 100n);
-    await f.viem.getTestClient().increaseTime({ seconds: DAY + 1 });
-    await f.viem.getTestClient().mine({ blocks: 1 });
+    await f.connection.networkHelpers.time.increase(DAY + 1);
+    await f.connection.networkHelpers.mine();
     await assert.rejects(f.contribute(f.alice, 100n));
   });
 
@@ -102,8 +102,8 @@ void describe("QuietPool — Zama FHEVM mock", async function () {
       await f.mintAndApprove(user, 100n);
       await f.contribute(user, 100n);
     }
-    await f.viem.getTestClient().increaseTime({ seconds: DAY + 1 });
-    await f.viem.getTestClient().mine({ blocks: 1 });
+    await f.connection.networkHelpers.time.increase(DAY + 1);
+    await f.connection.networkHelpers.mine();
     await f.pool.write.finalize();
     const handle = await f.pool.read.getSuccessHandle();
     const decrypted = await f.fhevm.helpers.decryptPublicBoolWithSignatures({ ebool: handle });
@@ -127,8 +127,8 @@ void describe("QuietPool — Zama FHEVM mock", async function () {
       await f.mintAndApprove(user, 100n);
       await f.contribute(user, 100n);
     }
-    await f.viem.getTestClient().increaseTime({ seconds: DAY + 1 });
-    await f.viem.getTestClient().mine({ blocks: 1 });
+    await f.connection.networkHelpers.time.increase(DAY + 1);
+    await f.connection.networkHelpers.mine();
     await f.pool.write.finalize();
     const handle = await f.pool.read.getSuccessHandle();
     const decrypted = await f.fhevm.helpers.decryptPublicBoolWithSignatures({ ebool: handle });
@@ -154,8 +154,8 @@ void describe("QuietPool — Zama FHEVM mock", async function () {
       await f.mintAndApprove(user, 100n);
       await f.contribute(user, 100n);
     }
-    await f.viem.getTestClient().increaseTime({ seconds: DAY + 1 });
-    await f.viem.getTestClient().mine({ blocks: 1 });
+    await f.connection.networkHelpers.time.increase(DAY + 1);
+    await f.connection.networkHelpers.mine();
     await f.pool.write.finalize();
     const handle = await f.pool.read.getSuccessHandle();
     const decrypted = await f.fhevm.helpers.decryptPublicBoolWithSignatures({ ebool: handle });
