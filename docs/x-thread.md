@@ -4,19 +4,19 @@
 
 **2/** One shared contract holds many collections. Each collection has its own organiser, target, deadline, contributions, result, withdrawal and refunds.
 
-**3/** Individual contribution amounts and the running total are designed to stay encrypted. The target and deadline remain public.
+**3/** Individual contribution amounts and the running total remain encrypted. The target and deadline are public.
 
 **4/** After the deadline, the public reveal is limited to TARGET_MET or TARGET_NOT_MET.
 
 **5/** Success requires reaching the target and at least three positive contributions from distinct wallet addresses. Addresses do not prove distinct human identities.
 
-**6/** The updated shared-contract suite passes 13 automated tests in Zama's FHEVM mock environment, including collection isolation, settlement conditions, proof verification, withdrawal and refunds.
+**6/** The production browser flow uses Zama's official SDK for encrypted inputs, contributor-authorized decryption and public decryption proofs. The UI wraps USDC into cUSDC, approves QuietPool, and shows an estimated gas fee before each transaction.
 
-**7/** The frontend now derives its shared deployment address from the compiled build artifact and only unlocks Create after runtime bytecode verification. The mobile flow is being reshaped into one guided step per screen.
+**7/** CI passes 15 Zama FHEVM mock contract tests, TypeScript checks, the production build, and a wallet-free BSC Testnet relayer key retrieval check.
 
-**8/** Important qualification: these are mock-FHE contract tests. QuietPool has **not yet been tested with real wallets, live BNB Testnet transactions or the production Zama relayer/KMS**. The browser FHE contribution/reveal/settlement flow and its local-chain browser test are still unfinished.
+**8/** Playwright drives the actual UI on a local FHEVM chain through setup, create, three encrypted contributions, public proof reveal, withdrawal, and a failed collection with refunds. It also tests wrap/approval failure messages and pre-transaction gas estimates.
 
-**9/** We are keeping the status explicit: mock test evidence is not live-network proof.
+**9/** The local journey uses a test-only FHE adapter, and CI checks that it is absent from the production bundle. The relayer probe retrieves key material without a wallet; it is not live wallet/KMS validation. Real BNB Testnet transactions and physical mobile QA remain outstanding.
 
-Mock contract CI: https://github.com/leprechaunxyz/quietpool/actions/runs/53124358772
+Latest green CI: https://github.com/leprechaunxyz/quietpool/actions/runs/53132657486
 Repository: https://github.com/leprechaunxyz/quietpool
