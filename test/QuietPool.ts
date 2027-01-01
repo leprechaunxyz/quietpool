@@ -99,6 +99,16 @@ void describe("QuietPool shared multi-collection contract — Zama FHEVM mock", 
     assert.equal(await f.pool.read.contributed([a.id, f.alice.account.address]), true);
   });
 
+  void it("exposes a contributor's own encrypted handle but not another wallet's handle", async function () {
+    const f = await fixture();
+    const a = await f.create();
+    await f.mintAndApprove(f.alice, a.deadline);
+    await f.contribute(a.id, f.alice, 125n);
+    const own = await f.pool.read.getMyContributionHandle([a.id], { account: f.alice.account });
+    assert.notEqual(own, "0x" + "00".repeat(32));
+    await assert.rejects(f.pool.read.getMyContributionHandle([a.id], { account: f.bob.account }));
+  });
+
   void it("rejects contributions at or after that collection's deadline", async function () {
     const f = await fixture();
     const a = await f.create();
