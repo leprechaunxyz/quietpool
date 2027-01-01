@@ -175,9 +175,7 @@ try {
     }
     await page.getByText("USDC wrapped into confidential USDC.", { exact: false }).waitFor({ timeout: 20000 });
     await page.getByRole("button", { name: "Approve QuietPool" }).click();
-    await page.getByText("QuietPool approved for", { exact: false }).waitFor({ timeout: 15000 }).catch(async () => {
-      await page.getByText("Confidential token approved for QuietPool.", { exact: false }).waitFor({ timeout: 15000 });
-    });
+    await page.getByText("QuietPool approved for confidential USDC.", { exact: false }).waitFor({ timeout: 15000 });
     await page.getByRole("button", { name: "Encrypt & contribute" }).click();
     await page.getByText("Encrypted contribution confirmed on BNB Testnet.", { exact: false }).waitFor({ timeout: 20000 });
   }
