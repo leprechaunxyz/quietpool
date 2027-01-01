@@ -14,7 +14,8 @@
     "compile": "hardhat build",
     "test": "hardhat test",
     "test:contracts": "hardhat test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:zama-relayer": "node scripts/check-zama-relayer.mjs"
   },
   "dependencies": {
     "@fhevm/solidity": "^0.14.9",
