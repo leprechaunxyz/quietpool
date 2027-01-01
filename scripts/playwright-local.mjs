@@ -10,7 +10,8 @@ const connection = await network.create();
 const { viem, fhevm } = connection;
 const wallets = await viem.getWalletClients();
 const [organiser, alice, bob, carol] = wallets;
-const token = await viem.deployContract("MockConfidentialToken");
+const underlying = await viem.deployContract("MockERC20");
+const token = await viem.deployContract("MockConfidentialToken", [underlying.address]);
 const create2Proxy = await viem.deployContract("Create2Deployer");
 const rpcProvider = connection.provider;
 
@@ -20,15 +21,7 @@ if (!rpcProvider?.request) {
 
 const accounts = [organiser, alice, bob, carol].map(w => w.account.address);
 for (const user of [alice, bob, carol]) {
-  const encrypted = await fhevm.helpers.encryptUint64({
-    value: 1000n,
-    contractAddress: token.address,
-    userAddress: user.account.address
-  });
-  await token.write.mint(
-    [user.account.address, encrypted.externalEuint64, encrypted.inputProof],
-    { account: user.account }
-  );
+  await underlying.write.mint([user.account.address, 1000_000000n], { account: organiser.account });
 }
 
 let lastCodeRpc = null;
@@ -115,6 +108,12 @@ try {
       request: async ({ method, params = [] }) => {
         if (method === "eth_requestAccounts" || method === "eth_accounts") return [selected()];
         if (method === "eth_chainId") return "0x7a69";
+        if (method === "eth_sendTransaction" && localStorage.getItem("quietpool-e2e-reject-next") === "1") {
+          localStorage.removeItem("quietpool-e2e-reject-next");
+          const rejected = new Error("User rejected the transaction.");
+          rejected.code = 4001;
+          throw rejected;
+        }
         if (method === "net_version") return "31337";
         const response = await fetch("http://127.0.0.1:4174/__test/rpc", {
           method: "POST",
@@ -157,11 +156,28 @@ try {
     await page.getByRole("heading", { name: "Collection details" }).waitFor();
   }
 
-  async function contributeAs(index, id, amount = "100") {
+  async function contributeAs(index, id, amount = "100", failureCase = "") {
     await openCollectionAs(index, id);
-    await page.getByRole("button", { name: "Approve confidential token" }).click();
-    await page.getByText("Confidential token approved for QuietPool.", { exact: false }).waitFor({ timeout: 15000 });
     await page.getByLabel("Contribution amount (USDC)").fill(amount);
+    if (failureCase === "wrap") await token.write.setWrapPaused([true], { account: organiser.account });
+    if (failureCase === "approval") {
+      await page.evaluate(() => localStorage.setItem("quietpool-e2e-reject-next", "1"));
+    }
+    await page.getByRole("button", { name: "Wrap amount into confidential USDC" }).click();
+    if (failureCase === "wrap") {
+      await page.getByText("USDC wrapping failed:", { exact: false }).waitFor({ timeout: 15000 });
+      await token.write.setWrapPaused([false], { account: organiser.account });
+      await page.getByRole("button", { name: "Wrap amount into confidential USDC" }).click();
+    }
+    if (failureCase === "approval") {
+      await page.getByText("USDC approval failed:", { exact: false }).waitFor({ timeout: 15000 });
+      await page.getByRole("button", { name: "Wrap amount into confidential USDC" }).click();
+    }
+    await page.getByText("USDC wrapped into confidential USDC.", { exact: false }).waitFor({ timeout: 20000 });
+    await page.getByRole("button", { name: "Approve QuietPool" }).click();
+    await page.getByText("QuietPool approved for", { exact: false }).waitFor({ timeout: 15000 }).catch(async () => {
+      await page.getByText("Confidential token approved for QuietPool.", { exact: false }).waitFor({ timeout: 15000 });
+    });
     await page.getByRole("button", { name: "Encrypt & contribute" }).click();
     await page.getByText("Encrypted contribution confirmed on BNB Testnet.", { exact: false }).waitFor({ timeout: 20000 });
   }
@@ -221,8 +237,8 @@ try {
   const successId = Number((await page.locator(".step-no").innerText()).match(/COLLECTION (\d+)/)?.[1]);
   if (!successId) throw new Error("The success collection ID was not shown in the UI.");
 
-  await contributeAs(1, successId);
-  await contributeAs(2, successId);
+  await contributeAs(1, successId, "100", "wrap");
+  await contributeAs(2, successId, "100", "approval");
   await contributeAs(3, successId);
   await advanceOneDay();
   await openCollectionAs(0, successId);
