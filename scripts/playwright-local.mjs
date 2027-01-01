@@ -25,6 +25,7 @@ for (const user of [alice, bob, carol]) {
 }
 
 let lastCodeRpc = null;
+const feeLog = [];
 const api = createServer(async (req, res) => {
   res.setHeader("access-control-allow-origin", "http://127.0.0.1:4173");
   res.setHeader("access-control-allow-headers", "content-type");
@@ -43,7 +44,8 @@ const api = createServer(async (req, res) => {
       if (body.method === "eth_getCode") lastCodeRpc = { params: body.params, result };
       return send(200, { result });
     }
-    if (req.url === "/__test/debug") return send(200, { lastCodeRpc });
+    if (req.url === "/__test/fee-log") { feeLog.push(body); return send(200, { ok: true }); }
+    if (req.url === "/__test/debug") return send(200, { lastCodeRpc, feeLog });
     if (req.url === "/__test/fhe/encrypt") {
       const encrypted = await fhevm.helpers.encryptUint64({
         value: BigInt(body.value),
@@ -108,6 +110,13 @@ try {
       request: async ({ method, params = [] }) => {
         if (method === "eth_requestAccounts" || method === "eth_accounts") return [selected()];
         if (method === "eth_chainId") return "0x7a69";
+        if (method === "eth_sendTransaction") {
+          const feeText = document.querySelector('[aria-label="Expected gas fee"]')?.textContent || "";
+          await fetch("http://127.0.0.1:4174/__test/fee-log", {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ feeText })
+          });
+        }
         if (method === "eth_sendTransaction" && localStorage.getItem("quietpool-e2e-reject-next") === "1") {
           localStorage.removeItem("quietpool-e2e-reject-next");
           const rejected = new Error("User rejected the transaction.");
@@ -267,8 +276,22 @@ try {
   await page.getByRole("button", { name: "Claim refund (failed collection)" }).click();
   await page.getByText("Your confidential contribution refund has been claimed.", { exact: false }).waitFor({ timeout: 15000 });
 
+  const feeDebug = await (await fetch("http://127.0.0.1:4174/__test/debug")).json();
+  if (!feeDebug.feeLog.length || feeDebug.feeLog.some(entry => !entry.feeText.includes("Expected gas fee before"))) {
+    throw new Error("At least one submitted transaction did not display its expected gas fee first: " + JSON.stringify(feeDebug.feeLog));
+  }
+  const requiredFeeLabels = [
+    "Shared contract deployment", "Collection creation", "Underlying USDC approval",
+    "Wrap into confidential USDC", "Confidential-token approval", "Encrypted contribution",
+    "Collection finalization", "Public outcome reveal", "Collection settlement", "Contributor refund"
+  ];
+  for (const label of requiredFeeLabels) {
+    if (!feeDebug.feeLog.some(entry => entry.feeText.includes(label))) {
+      throw new Error("No pre-transaction gas estimate was shown for " + label + ".");
+    }
+  }
   if (errors.length) throw new Error("Browser errors: " + errors.join(" | "));
-  console.log("PASS: Playwright drove the real QuietPool UI on a local FHEVM chain through setup, create, three encrypted contributions, public reveal with proof, withdrawal, a failed collection and two refunds.");
+  console.log("PASS: Playwright completed setup, two collections, three successful encrypted contributions, public proof reveal, withdrawal, failed-collection refunds, explicit wrap/approval failure messages, and pre-transaction gas estimates for every transaction type.");
 } finally {
   await browser?.close();
   vite.kill("SIGTERM");
