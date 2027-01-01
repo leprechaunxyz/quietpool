@@ -265,7 +265,7 @@ export default function App() {
       const underlyingFragment = ConfidentialTokenArtifact.abi.find((item: any) => item.type === "function" && item.name === "underlying");
       const wrapFragment = ConfidentialTokenArtifact.abi.find((item: any) => item.type === "function" && item.name === "wrap");
       if (!underlyingFragment || !wrapFragment) throw new Error("The compiled confidential-token ABI does not expose the ERC-7984 wrapper functions.");
-      const underlyingAddress = await wrapper.getFunction(underlyingFragment.name)();
+      const underlyingAddress = await wrapper.getFunction(underlyingFragment.name!)();
       const underlying = new Contract(underlyingAddress, ERC20Artifact.abi, signer);
       const decimalsFragment = ERC20Artifact.abi.find((item: any) => item.type === "function" && item.name === "decimals");
       const allowanceFragment = ERC20Artifact.abi.find((item: any) => item.type === "function" && item.name === "allowance");
@@ -284,7 +284,7 @@ export default function App() {
           return;
         }
       }
-      const wrapRequest = await wrapper.getFunction(wrapFragment.name).populateTransaction(wallet.address, amountUnits);
+      const wrapRequest = await wrapper.getFunction(wrapFragment.name!).populateTransaction(wallet.address, amountUnits);
       const wrapTx = await sendEstimatedTransaction(browser, signer, wrapRequest, "Wrap into confidential USDC");
       await wrapTx.wait();
       setNotice("USDC wrapped into confidential USDC. You can now approve QuietPool and contribute.");
@@ -302,7 +302,7 @@ export default function App() {
       const token = new Contract(TOKEN, ConfidentialTokenArtifact.abi, signer);
       const setOperatorFragment = ConfidentialTokenArtifact.abi.find((item: any) => item.type === "function" && item.name === "setOperator");
       if (!setOperatorFragment) throw new Error("setOperator is missing from the compiled ERC-7984 token ABI.");
-      const setOperator = token.getFunction(setOperatorFragment.name);
+      const setOperator = token.getFunction(setOperatorFragment.name!);
       const latestBlock = await browser.getBlock("latest");
       if (!latestBlock) throw new Error("Could not read the latest BNB block timestamp.");
       const expiry = BigInt(latestBlock.timestamp + 365 * 86400);
