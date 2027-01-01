@@ -48,7 +48,7 @@ async function deploymentPlan() {
 }
 
 async function verifyDeployment(provider: BrowserProvider, address: string) {
-  const code = await provider.getCode(address);
+  const code = await provider.send("eth_getCode", [address, "latest"]);
   if (code === "0x") {
     (window as any).__QUIETPOOL_VERIFY_DEBUG = { address, codeEmpty: true };
     return false;
