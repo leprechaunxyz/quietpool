@@ -104,7 +104,18 @@ contract QuietPool is ZamaMultiChainConfig {
         contributed[collectionId][msg.sender] = true;
         contributionAmounts[collectionId][msg.sender] = actual;
         FHE.allowThis(contributionAmounts[collectionId][msg.sender]);
+        FHE.allow(contributionAmounts[collectionId][msg.sender], msg.sender);
         emit ContributionAccepted(collectionId, msg.sender);
+    }
+
+    /// @notice Returns only the caller's own encrypted contribution handle.
+    /// @dev The contributor receives ACL access in contribute() and must use the Zama
+    ///      SDK's user-authorized decryptValues flow to reveal this value to themselves.
+    function getMyContributionHandle(uint256 collectionId) external view returns (euint64) {
+        Collection storage c = collections[collectionId];
+        if (c.organiser == address(0)) revert UnknownCollection();
+        if (!contributed[collectionId][msg.sender]) revert NotContributor();
+        return contributionAmounts[collectionId][msg.sender];
     }
 
     function finalize(uint256 collectionId) external {
