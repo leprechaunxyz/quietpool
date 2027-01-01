@@ -243,7 +243,7 @@ export default function App() {
   }
 
   async function contribute() {
-    if (!wallet || !fheSdk || !contractReady || !/^\\d+(\\.\\d{1,6})?$/.test(amount) || Number(amount) <= 0 || busy) return;
+    if (!wallet || !fheSdk || !contractReady || !/^\d+(\.\d{1,6})?$/.test(amount) || Number(amount) <= 0 || busy) return;
     setBusy(true);
     try {
       const browser = new BrowserProvider(wallet.provider);
@@ -440,7 +440,7 @@ export default function App() {
           <input inputMode="decimal" placeholder="e.g. 25" value={amount} onChange={e => setAmount(e.target.value)} />
         </label>
         <button className="secondary full" onClick={approveConfidentialToken} disabled={busy || !fheSdk || !contractReady}>Approve confidential token</button>
-        <button className="primary full" onClick={contribute} disabled={busy || !fheSdk || !/^\\d+(\\.\\d{1,6})?$/.test(amount) || Number(amount) <= 0}>Encrypt & contribute</button>
+        <button className="primary full" onClick={contribute} disabled={busy || !fheSdk || !/^\d+(\.\d{1,6})?$/.test(amount) || Number(amount) <= 0}>Encrypt & contribute</button>
         <button className="secondary full" onClick={decryptMyContribution} disabled={busy || !fheSdk}>Decrypt my contribution (private)</button>
         {myContribution !== null && <p className="status">Your decrypted contribution: {myContribution} USDC</p>}
         <button className="secondary full" onClick={finalizeAndReveal} disabled={busy || !fheSdk}>Finalize & publicly reveal outcome</button>
