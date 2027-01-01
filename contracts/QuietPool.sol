@@ -41,6 +41,7 @@ contract QuietPool is ZamaMultiChainConfig {
     mapping(address => euint64) private contributionAmounts;
     mapping(address => bool) public claimed;
     Outcome public outcome;
+    bool public finalizationRequested;
     ebool private successHandle;
 
     event ContributionAccepted(address indexed contributor);
@@ -85,8 +86,9 @@ contract QuietPool is ZamaMultiChainConfig {
     }
 
     function finalize() external {
-        if (outcome != Outcome.PENDING) revert AlreadyFinalized();
+        if (outcome != Outcome.PENDING || finalizationRequested) revert AlreadyFinalized();
         if (block.timestamp < deadline) revert NotOpen();
+        finalizationRequested = true;
 
         ebool targetReached = FHE.ge(encryptedTotal, FHE.asEuint64(target));
         ebool enoughContributors = FHE.ge(encryptedContributorCount, FHE.asEuint32(3));
@@ -108,7 +110,7 @@ contract QuietPool is ZamaMultiChainConfig {
         bytes calldata abiEncodedCleartexts,
         bytes calldata decryptionProof
     ) external {
-        if (outcome != Outcome.PENDING) revert AlreadyFinalized();
+        if (outcome != Outcome.PENDING || !finalizationRequested) revert AlreadyFinalized();
         bytes32[] memory expectedHandles = new bytes32[](1);
         expectedHandles[0] = ebool.unwrap(successHandle);
         if (handlesList.length != 1 || handlesList[0] != expectedHandles[0]) revert NoRefund();
