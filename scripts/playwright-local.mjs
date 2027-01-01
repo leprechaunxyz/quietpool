@@ -204,8 +204,9 @@ try {
       if (actualNormal[index] !== expectedNormal[index]) { mismatch = index; break; }
     }
     const uiDebug = await page.evaluate(() => window.__QUIETPOOL_VERIFY_DEBUG || null);
+    const uiAddress = await page.locator(".address").innerText();
     throw new Error("Local UI setup failed: " + setupNotice +
-      ` | predicted=${predicted} actualBytes=${actualBytes.length} expectedBytes=${expectedBytes.length} immutableEntries=${Object.keys(refs).length} mismatchAt=${mismatch} actual=${mismatch >= 0 ? hexlify(actualNormal.slice(mismatch, mismatch + 8)) : "none"} expected=${mismatch >= 0 ? hexlify(expectedNormal.slice(mismatch, mismatch + 8)) : "none"} uiDebug=${JSON.stringify(uiDebug)}` +
+      ` | uiAddress=${uiAddress} predicted=${predicted} actualBytes=${actualBytes.length} expectedBytes=${expectedBytes.length} immutableEntries=${Object.keys(refs).length} mismatchAt=${mismatch} actual=${mismatch >= 0 ? hexlify(actualNormal.slice(mismatch, mismatch + 8)) : "none"} expected=${mismatch >= 0 ? hexlify(expectedNormal.slice(mismatch, mismatch + 8)) : "none"} uiDebug=${JSON.stringify(uiDebug)}` +
       (errors.length ? " | Browser errors: " + errors.join(" | ") : "") + (browserLogs.length ? " | Console: " + browserLogs.join(" | ") : ""));
   }
   await page.getByLabel("Target (USDC)").fill("300");
