@@ -33,7 +33,7 @@ async function fixture() {
   async function contribute(user: typeof alice, amount: bigint) {
     const encrypted = await fhevm.helpers.encryptUint64({
       value: amount,
-      contractAddress: token.address,
+      contractAddress: pool.address,
       userAddress: user.account.address
     });
     await pool.write.contribute([encrypted.externalEuint64, encrypted.inputProof], {
@@ -98,4 +98,83 @@ void describe("QuietPool — Zama FHEVM mock", async function () {
     await assert.rejects(f.pool.write.withdraw({ account: f.alice.account }));
     assert.equal(await f.pool.read.claimed([f.organiser.account.address]), false);
   });
-});
+})
+  void it("finalizes a successful collection through Zama public decryption and permits one organiser withdrawal", async function () {
+    const f = await fixture();
+    for (const user of [f.alice, f.bob, f.carol]) {
+      await f.mintAndApprove(user, 100n);
+      await f.contribute(user, 100n);
+    }
+    await f.viem.getTestClient().increaseTime({ seconds: DAY + 1 });
+    await f.viem.getTestClient().mine({ blocks: 1 });
+    await f.pool.write.finalize();
+    const handle = await f.pool.read.successHandle();
+    const decrypted = await f.fhevm.helpers.decryptPublicBoolWithSignatures({ ebool: handle });
+    assert.equal(decrypted.clearValue, true);
+    const proof = decrypted.checkSignaturesArgs;
+    await f.pool.write.revealOutcome([
+      decrypted.clearValue,
+      proof.handlesList,
+      proof.abiEncodedCleartexts,
+      proof.decryptionProof
+    ]);
+    assert.equal(await f.pool.read.outcome(), 1);
+    await f.pool.write.withdraw({ account: f.organiser.account });
+    assert.equal(await f.pool.read.claimed([f.organiser.account.address]), true);
+    await assert.rejects(f.pool.write.withdraw({ account: f.organiser.account }));
+  });
+
+  void it("finalizes a failed collection and allows each positive contributor one refund", async function () {
+    const f = await fixture();
+    for (const user of [f.alice, f.bob]) {
+      await f.mintAndApprove(user, 100n);
+      await f.contribute(user, 100n);
+    }
+    await f.viem.getTestClient().increaseTime({ seconds: DAY + 1 });
+    await f.viem.getTestClient().mine({ blocks: 1 });
+    await f.pool.write.finalize();
+    const handle = await f.pool.read.successHandle();
+    const decrypted = await f.fhevm.helpers.decryptPublicBoolWithSignatures({ ebool: handle });
+    assert.equal(decrypted.clearValue, false);
+    const proof = decrypted.checkSignaturesArgs;
+    await f.pool.write.revealOutcome([
+      decrypted.clearValue,
+      proof.handlesList,
+      proof.abiEncodedCleartexts,
+      proof.decryptionProof
+    ]);
+    assert.equal(await f.pool.read.outcome(), 2);
+    await f.pool.write.claimRefund({ account: f.alice.account });
+    await f.pool.write.claimRefund({ account: f.bob.account });
+    assert.equal(await f.pool.read.claimed([f.alice.account.address]), true);
+    assert.equal(await f.pool.read.claimed([f.bob.account.address]), true);
+    await assert.rejects(f.pool.write.claimRefund({ account: f.alice.account }));
+  });
+
+  void it("rejects a forged cleartext and a mismatched handle before finalization", async function () {
+    const f = await fixture();
+    for (const user of [f.alice, f.bob, f.carol]) {
+      await f.mintAndApprove(user, 100n);
+      await f.contribute(user, 100n);
+    }
+    await f.viem.getTestClient().increaseTime({ seconds: DAY + 1 });
+    await f.viem.getTestClient().mine({ blocks: 1 });
+    await f.pool.write.finalize();
+    const handle = await f.pool.read.successHandle();
+    const decrypted = await f.fhevm.helpers.decryptPublicBoolWithSignatures({ ebool: handle });
+    const proof = decrypted.checkSignaturesArgs;
+    await assert.rejects(f.pool.write.revealOutcome([
+      false,
+      proof.handlesList,
+      proof.abiEncodedCleartexts,
+      proof.decryptionProof
+    ]));
+    await assert.rejects(f.pool.write.revealOutcome([
+      true,
+      [("0x" + "00".repeat(32)) as `0x${string}`],
+      proof.abiEncodedCleartexts,
+      proof.decryptionProof
+    ]));
+    assert.equal(await f.pool.read.outcome(), 0);
+  });
+;
