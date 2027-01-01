@@ -78,7 +78,7 @@ void describe("QuietPool shared multi-collection contract — Zama FHEVM mock", 
     assert.equal(await f.pool.read.collectionCount(), 2n);
     const ca = await f.pool.read.getCollection([a.id]);
     const cb = await f.pool.read.getCollection([b.id]);
-    assert.equal(ca[0], f.organiser.account.address);
+    assert.equal(ca[0].toLowerCase(), f.organiser.account.address.toLowerCase());
     assert.equal(ca[1], 300n);
     assert.equal(cb[1], 900n);
     assert.notEqual(ca[2], cb[2]);
