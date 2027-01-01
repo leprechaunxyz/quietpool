@@ -10,7 +10,7 @@ async function fixture() {
   const { viem, fhevm } = connection;
   const [organiser, alice, bob, carol, dave] = await viem.getWalletClients();
   const token = await viem.deployContract("MockConfidentialToken");
-  const latest = await viem.getPublicClient().getBlock({ blockTag: "latest" });
+  const latest = await viem.getTestClient().getBlock({ blockTag: "latest" });
   const deadline = Number(latest.timestamp) + DAY;
   const pool = await viem.deployContract("QuietPool", {
     args: [token.address, 300n, BigInt(deadline)]
@@ -47,7 +47,7 @@ async function fixture() {
 void describe("QuietPool — Zama FHEVM mock", async function () {
   void it("rejects zero targets and expired deadlines", async function () {
     const { viem, token } = await fixture();
-    const latest = await viem.getPublicClient().getBlock({ blockTag: "latest" });
+    const latest = await viem.getTestClient().getBlock({ blockTag: "latest" });
     await assert.rejects(
       viem.deployContract("QuietPool", { args: [token.address, 0n, BigInt(latest.timestamp) + DAY] })
     );
